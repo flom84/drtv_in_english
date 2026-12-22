@@ -1,6 +1,6 @@
 // IndexedDB-backed cache of completed translations.
 //
-// Keyed by (episodeId, sourceVttHash, provider, model) so that:
+// Keyed by (episodeId, sourceVttHash, provider, model, endpoint) so that:
 //   - if DR re-issues the Danish VTT for an episode, hash mismatch
 //     forces a re-translate;
 //   - switching providers/models gives you that provider's translation
@@ -21,6 +21,7 @@ export interface CacheEntry {
   sourceVttHash: string;
   provider: string;
   model: string;
+  endpoint: string;
   cuesJson: string;
   createdAt: number;
 }
@@ -30,8 +31,9 @@ function makeKey(
   hash: string,
   provider: string,
   model: string,
+  endpoint: string,
 ): string {
-  return `${episodeId}|${hash}|${provider}|${model}`;
+  return `${episodeId}|${hash}|${provider}|${model}|${endpoint}`;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -53,12 +55,15 @@ export async function getCachedCues(
   hash: string,
   provider: string,
   model: string,
+  endpoint: string,
 ): Promise<Cue[] | null> {
   const db = await openDb();
   try {
     return await new Promise<Cue[] | null>((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(makeKey(episodeId, hash, provider, model));
+      const req = tx.objectStore(STORE).get(
+        makeKey(episodeId, hash, provider, model, endpoint),
+      );
       req.onsuccess = () => {
         const entry = req.result as CacheEntry | undefined;
         if (!entry) return resolve(null);
@@ -80,6 +85,7 @@ export async function putCachedCues(
   hash: string,
   provider: string,
   model: string,
+  endpoint: string,
   cues: Cue[],
 ): Promise<void> {
   const db = await openDb();
@@ -87,11 +93,12 @@ export async function putCachedCues(
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
       const entry: CacheEntry = {
-        key: makeKey(episodeId, hash, provider, model),
+        key: makeKey(episodeId, hash, provider, model, endpoint),
         episodeId,
         sourceVttHash: hash,
         provider,
         model,
+        endpoint,
         cuesJson: JSON.stringify(cues),
         createdAt: Date.now(),
       };

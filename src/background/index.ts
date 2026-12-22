@@ -196,6 +196,7 @@ async function runJob(
       sourceHash,
       cfg.provider,
       cfg.model,
+      cfg.endpoint,
     ).catch((err) => {
       console.warn("[drtv-en/bg] cache lookup failed", err);
       return null;
@@ -233,6 +234,7 @@ async function runJob(
         sourceHash,
         cfg.provider,
         cfg.model,
+        cfg.endpoint,
         translated,
       ).catch((err) => console.warn("[drtv-en/bg] cache save failed", err));
     }
