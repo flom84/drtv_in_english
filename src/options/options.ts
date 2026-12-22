@@ -125,6 +125,20 @@ async function init(): Promise<void> {
     const endpoint = $("endpoint").value.trim();
     const model = $("model").value.trim();
     const apiKey = $("apiKey").value;
+    let endpointUrl: URL | null = null;
+    try {
+      endpointUrl = new URL(endpoint);
+    } catch {
+      endpointUrl = null;
+    }
+    if (
+      !endpointUrl ||
+      (endpointUrl.protocol !== "http:" && endpointUrl.protocol !== "https:")
+    ) {
+      status.classList.add("error");
+      status.textContent = "Endpoint must be a valid HTTP or HTTPS URL.";
+      return;
+    }
     if (
       !endpoint ||
       (provider !== "libretranslate" && (!model || !apiKey))
