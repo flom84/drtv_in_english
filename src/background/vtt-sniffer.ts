@@ -63,9 +63,22 @@ export function deriveMasterUrl(subs: TabSubs): string | undefined {
     subs.playlists.values().next().value ??
     subs.segments.values().next().value;
   if (!sample) return undefined;
-  const m = /^(.*)\/subtitles\//i.exec(sample);
-  if (!m) return undefined;
-  return `${m[1]}/stream_fmp4/master_manifest.m3u8`;
+  try {
+    const url = new URL(sample);
+    const segmentOrPlaylist =
+      url.pathname.match(/\/([^/]+)$/)?.[1];
+    if (!segmentOrPlaylist) return undefined;
+    url.pathname = url.pathname.slice(
+      0,
+      url.pathname.length - segmentOrPlaylist.length,
+    );
+    url.search = "";
+    url.hash = "";
+    url.pathname = `${url.pathname}stream_fmp4/master_manifest.m3u8`;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 export function getSubsForTab(tabId: number): TabSubs | undefined {
