@@ -89,7 +89,8 @@ export async function loadMaxParallel(
 ): Promise<number | null> {
   const key = `maxParallel:${provider}:${model}`;
   const got = await chrome.storage.local.get(key);
-  return got[key] ?? null;
+  const value = got[key];
+  return typeof value === "number" ? value : null;
 }
 
 export async function saveMaxParallel(
