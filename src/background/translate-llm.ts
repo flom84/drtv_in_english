@@ -379,7 +379,7 @@ async function callProvider(
   }
 }
 
-async function callLibreTranslate(
+export async function callLibreTranslate(
   cfg: ProviderConfig,
   targetIndices: number[],
   cues: Cue[],
@@ -466,7 +466,7 @@ async function callLibreTranslate(
   }
 }
 
-async function callAnthropic(
+export async function callAnthropic(
   cfg: ProviderConfig,
   userPrompt: string,
   signal: AbortSignal | undefined,
@@ -497,7 +497,7 @@ async function callAnthropic(
   return text;
 }
 
-async function callOpenAIResponses(
+export async function callOpenAIResponses(
   cfg: ProviderConfig,
   userPrompt: string,
   signal: AbortSignal | undefined,
@@ -535,7 +535,7 @@ async function callOpenAIResponses(
   return "";
 }
 
-async function callChatCompletions(
+export async function callChatCompletions(
   cfg: ProviderConfig,
   userPrompt: string,
   signal: AbortSignal | undefined,

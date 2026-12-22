@@ -125,7 +125,7 @@ export async function putCachedCues(
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
+      const tx = db.transaction([STORE, META_STORE], "readwrite");
       const entry: CacheEntry = {
         key: makeKey(episodeId, hash, provider, model, endpoint),
         episodeId,

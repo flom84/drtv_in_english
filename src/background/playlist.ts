@@ -91,7 +91,7 @@ export async function fetchCuesFromPlaylist(
   return merged;
 }
 
-function parseM3u8Segments(body: string): string[] {
+export function parseM3u8Segments(body: string): string[] {
   return body
     .split(/\r?\n/)
     .map((l) => l.trim())
