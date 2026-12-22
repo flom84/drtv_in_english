@@ -74,7 +74,38 @@ const KEY = "providerConfig";
 
 export async function loadProviderConfig(): Promise<ProviderConfig> {
   const got = await chrome.storage.local.get(KEY);
-  return { ...DEFAULTS, ...(got[KEY] ?? {}) };
+  const stored =
+    got[KEY] && typeof got[KEY] === "object"
+      ? (got[KEY] as Partial<ProviderConfig>)
+      : {};
+  const merged = { ...DEFAULTS, ...stored };
+  return {
+    ...merged,
+    batchSize: clampInteger(merged.batchSize, 1, 100, DEFAULTS.batchSize),
+    contextWindow: clampInteger(
+      merged.contextWindow,
+      0,
+      100,
+      DEFAULTS.contextWindow,
+    ),
+    maxParallel: clampInteger(
+      merged.maxParallel,
+      1,
+      50,
+      DEFAULTS.maxParallel,
+    ),
+  };
+}
+
+function clampInteger(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+  fallback: number,
+): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(maximum, Math.max(minimum, Math.trunc(value)))
+    : fallback;
 }
 
 export async function saveProviderConfig(cfg: ProviderConfig): Promise<void> {
