@@ -383,7 +383,7 @@ async function callLibreTranslate(
       headers: { "Content-Type": "application/json" },
       signal: boundedSignal,
       body: JSON.stringify({
-        q: texts,
+        q: texts.length === 1 ? texts[0]! : texts,
         source: "da",
         target: "en",
         format: "text",
@@ -391,8 +391,29 @@ async function callLibreTranslate(
       }),
     });
     if (!response.ok) {
+      const responseText = await response.text();
+      if (
+        targetIndices.length > 1 &&
+        (response.status === 400 ||
+          response.status === 404 ||
+          response.status === 422)
+      ) {
+        const translated = new Map<number, string>();
+        for (const index of targetIndices) {
+          const single = await callLibreTranslate(
+            cfg,
+            [index],
+            cues,
+            signal,
+          );
+          for (const [cueIndex, text] of single) {
+            translated.set(cueIndex, text);
+          }
+        }
+        return translated;
+      }
       throw new Error(
-        `libretranslate ${response.status}: ${await response.text()}`,
+        `libretranslate ${response.status}: ${responseText}`,
       );
     }
 
