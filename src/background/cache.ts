@@ -14,6 +14,7 @@ import type { Cue } from "../shared/types.js";
 const DB_NAME = "drtv-en-translations";
 const STORE = "translations";
 const VERSION = 1;
+const MAX_CACHE_ENTRIES = 100;
 
 export interface CacheEntry {
   key: string; // composite key — see makeKey
@@ -126,6 +127,15 @@ export async function putCachedCues(
         createdAt: Date.now(),
       };
       tx.objectStore(STORE).put(entry);
+      const cleanup = tx.objectStore(STORE).getAll();
+      cleanup.onsuccess = () => {
+        const entries = (cleanup.result as CacheEntry[]).sort(
+          (a, b) => b.createdAt - a.createdAt,
+        );
+        for (const oldEntry of entries.slice(MAX_CACHE_ENTRIES)) {
+          tx.objectStore(STORE).delete(oldEntry.key);
+        }
+      };
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
