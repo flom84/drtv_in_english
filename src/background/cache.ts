@@ -13,7 +13,8 @@ import type { Cue } from "../shared/types.js";
 
 const DB_NAME = "drtv-en-translations";
 const STORE = "translations";
-const VERSION = 1;
+const META_STORE = "translation-metadata";
+const VERSION = 2;
 const MAX_CACHE_ENTRIES = 100;
 
 export interface CacheEntry {
@@ -24,6 +25,12 @@ export interface CacheEntry {
   model: string;
   endpoint: string;
   cuesJson: string;
+  createdAt: number;
+}
+
+interface CacheMetadata {
+  key: string;
+  bytes: number;
   createdAt: number;
 }
 
@@ -62,6 +69,9 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) {
         db.createObjectStore(STORE, { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains(META_STORE)) {
+        db.createObjectStore(META_STORE, { keyPath: "key" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -126,7 +136,13 @@ export async function putCachedCues(
         cuesJson: JSON.stringify(cues),
         createdAt: Date.now(),
       };
+      const metadata: CacheMetadata = {
+        key: entry.key,
+        bytes: new TextEncoder().encode(entry.cuesJson).length,
+        createdAt: entry.createdAt,
+      };
       tx.objectStore(STORE).put(entry);
+      tx.objectStore(META_STORE).put(metadata);
       const cleanup = tx.objectStore(STORE).getAll();
       cleanup.onsuccess = () => {
         const entries = (cleanup.result as CacheEntry[]).sort(
@@ -134,6 +150,7 @@ export async function putCachedCues(
         );
         for (const oldEntry of entries.slice(MAX_CACHE_ENTRIES)) {
           tx.objectStore(STORE).delete(oldEntry.key);
+          tx.objectStore(META_STORE).delete(oldEntry.key);
         }
       };
       tx.oncomplete = () => resolve();
@@ -151,12 +168,12 @@ export async function getCacheStats(): Promise<{
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).getAll();
+      const tx = db.transaction(META_STORE, "readonly");
+      const req = tx.objectStore(META_STORE).getAll();
       req.onsuccess = () => {
-        const all = (req.result ?? []) as CacheEntry[];
+        const all = (req.result ?? []) as CacheMetadata[];
         let bytes = 0;
-        for (const e of all) bytes += e.cuesJson.length;
+        for (const e of all) bytes += e.bytes;
         resolve({ entries: all.length, bytes });
       };
       req.onerror = () => reject(req.error);
@@ -170,8 +187,9 @@ export async function clearCache(): Promise<void> {
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
+      const tx = db.transaction([STORE, META_STORE], "readwrite");
       tx.objectStore(STORE).clear();
+      tx.objectStore(META_STORE).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
