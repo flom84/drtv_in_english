@@ -117,8 +117,9 @@ export async function saveProviderConfig(cfg: ProviderConfig): Promise<void> {
 export async function loadMaxParallel(
   provider: string,
   model: string,
+  endpoint: string,
 ): Promise<number | null> {
-  const key = `maxParallel:${provider}:${model}`;
+  const key = `maxParallel:${provider}:${model}:${endpoint}`;
   const got = await chrome.storage.local.get(key);
   const value = got[key];
   return typeof value === "number" ? value : null;
@@ -127,8 +128,9 @@ export async function loadMaxParallel(
 export async function saveMaxParallel(
   provider: string,
   model: string,
+  endpoint: string,
   value: number,
 ): Promise<void> {
-  const key = `maxParallel:${provider}:${model}`;
+  const key = `maxParallel:${provider}:${model}:${endpoint}`;
   await chrome.storage.local.set({ [key]: value });
 }

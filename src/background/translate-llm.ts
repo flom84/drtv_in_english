@@ -93,7 +93,11 @@ export async function translateWithLLM(
   let emitted = 0;
 
   // Load persisted maxParallel for this provider+model, or use configured value
-  const persistedMaxParallel = await loadMaxParallel(cfg.provider, cfg.model);
+  const persistedMaxParallel = await loadMaxParallel(
+    cfg.provider,
+    cfg.model,
+    cfg.endpoint,
+  );
   // A local LibreTranslate instance is commonly single-worker; concurrent
   // requests can queue behind one another and make playback appear stuck.
   let currentConcurrency =
@@ -200,7 +204,12 @@ export async function translateWithLLM(
 
     // Save on first successful round
     if (success && persistedMaxParallel === null) {
-      await saveMaxParallel(cfg.provider, cfg.model, concurrency);
+      await saveMaxParallel(
+        cfg.provider,
+        cfg.model,
+        cfg.endpoint,
+        concurrency,
+      );
     }
 
     return { success, failedBatchIndices: [...failedBatchIndices] };
