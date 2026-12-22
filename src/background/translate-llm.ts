@@ -68,8 +68,8 @@ export async function translateWithLLM(
   cues: Cue[],
   cfg: ProviderConfig,
   opts: TranslateLLMOptions,
-): Promise<number> {
-  if (cues.length === 0) return 0;
+): Promise<{ total: number; complete: boolean }> {
+  if (cues.length === 0) return { total: 0, complete: true };
 
   const batchSize =
     cfg.provider === "libretranslate"
@@ -211,6 +211,7 @@ export async function translateWithLLM(
 
   // Start with current concurrency, halve if needed
   let pendingBatchIndices = batches.map((_, i) => i);
+  let complete = true;
   while (currentConcurrency >= 1) {
     if (opts.signal?.aborted) break;
     const result = await attemptWithConcurrency(
@@ -218,6 +219,7 @@ export async function translateWithLLM(
       pendingBatchIndices,
     );
     if (result.success || currentConcurrency === 1) {
+      if (result.failedBatchIndices.length > 0) complete = false;
       for (const batchIndex of result.failedBatchIndices) {
         const fallbackCues = batches[batchIndex]!.targetIndices.map(
           (idx) => cues[idx]!,
@@ -225,7 +227,7 @@ export async function translateWithLLM(
         emitted += fallbackCues.length;
         opts.onBatch(fallbackCues);
       }
-      return emitted;
+      return { total: emitted, complete: complete && !opts.signal?.aborted };
     }
     pendingBatchIndices = result.failedBatchIndices;
     // Retry only failed batches at lower concurrency.
@@ -237,7 +239,7 @@ export async function translateWithLLM(
     );
   }
 
-  return emitted;
+  return { total: emitted, complete: false };
 }
 
 interface Batch {

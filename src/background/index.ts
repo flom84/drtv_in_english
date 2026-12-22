@@ -216,18 +216,19 @@ async function runJob(
       translated.push(...batch);
       send({ type: "cues", cues: batch });
     };
-    const total = await translateWithLLM(cues, cfg, {
+    const result = await translateWithLLM(cues, cfg, {
       onBatch,
       signal: abort.signal,
       getPlayhead: () => job.playhead,
     });
     console.log("[drtv-en/bg] translateWithLLM finished", {
       episodeId,
-      total,
+      total: result.total,
+      complete: result.complete,
       translatedCount: translated.length,
       aborted: abort.signal.aborted,
     });
-    if (!abort.signal.aborted && translated.length > 0) {
+    if (result.complete && !abort.signal.aborted && translated.length > 0) {
       translated.sort((a, b) => a.start - b.start);
       void putCachedCues(
         episodeId,
@@ -238,7 +239,7 @@ async function runJob(
         translated,
       ).catch((err) => console.warn("[drtv-en/bg] cache save failed", err));
     }
-    send({ type: "done", total });
+    send({ type: "done", total: result.total });
   } catch (err) {
     if (abort.signal.aborted) return;
     send({
