@@ -381,7 +381,6 @@ async function callLibreTranslate(
     const response = await fetch(cfg.endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      keepalive: true,
       signal: boundedSignal,
       body: JSON.stringify({
         q: texts,
