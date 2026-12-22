@@ -131,7 +131,7 @@ export class BufferGuard {
       // the first schedule event.
       if (this.autoPaused) {
         if (!this.video.paused) this.video.pause();
-        this.onStatus(this.bufferLabel(0));
+        this.onStatus(this.bufferLabel());
       }
       return;
     }
@@ -162,7 +162,7 @@ export class BufferGuard {
         this.resume();
         this.onStatus(null);
       } else {
-        this.onStatus(this.bufferLabel(gap));
+        this.onStatus(this.bufferLabel());
       }
       return;
     }
@@ -181,7 +181,7 @@ export class BufferGuard {
       } else {
         this.requiredRunwayS = RUNWAY_BASE_S;
       }
-      this.onStatus(this.bufferLabel(gap));
+      this.onStatus(this.bufferLabel());
       if (!this.video.paused) {
         this.autoPaused = true;
         this.video.pause();
@@ -191,7 +191,7 @@ export class BufferGuard {
     }
   };
 
-  private bufferLabel(_gap: number): string {
+  private bufferLabel(): string {
     return "Buffering English subtitles…";
   }
 
@@ -248,7 +248,7 @@ export class BufferGuard {
       setTimeout(() => {
         if (this.autoPaused && !this.video.paused) {
           this.video.pause();
-          this.onStatus(this.bufferLabel(0));
+          this.onStatus(this.bufferLabel());
         }
       }, 0);
     }
