@@ -41,7 +41,7 @@ const SYSTEM_PROMPT =
 const PROVIDER_TIMEOUT_MS = 90_000;
 const LIBRE_TRANSLATE_MAX_REQUEST_BYTES = 48_000;
 
-function withTimeout(
+export function withTimeout(
   signal: AbortSignal | undefined,
   ms: number,
 ): { signal: AbortSignal; cancel: () => void } {
@@ -290,7 +290,7 @@ export function buildLibreTranslateBatches(
   return out;
 }
 
-function buildBatches(
+export function buildBatches(
   cues: Cue[],
   batchSize: number,
   contextWindow: number,

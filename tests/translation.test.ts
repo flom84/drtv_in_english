@@ -3,7 +3,10 @@ import test from "node:test";
 
 import {
   buildLibreTranslateBatches,
+  buildBatches,
   parseTranslations,
+  translateWithLLM,
+  withTimeout,
 } from "../src/background/translate-llm.ts";
 import { isCueArray } from "../src/background/cache.ts";
 import type { Cue } from "../src/shared/types.ts";
@@ -69,4 +72,157 @@ test("LibreTranslate batches keep a single oversized cue intact", () => {
   ];
   const batches = buildLibreTranslateBatches(cues, 25, 48_000);
   assert.deepEqual(batches.map((batch) => batch.targetIndices), [[0]]);
+});
+
+test("buildBatches limits targets and includes context window", () => {
+  const cues: Cue[] = [
+    { start: 0, end: 1, text: "One" },
+    { start: 1, end: 2, text: "Two" },
+    { start: 2, end: 3, text: "Three" },
+  ];
+
+  const batches = buildBatches(cues, 2, 1);
+  assert.deepEqual(batches[0]?.targetIndices, [0, 1]);
+  assert.match(batches[0]?.userPrompt ?? "", /ids 0, 1/);
+  assert.match(batches[0]?.userPrompt ?? "", /1: \[1\.000 -> 2\.000\] Two/);
+  assert.deepEqual(batches[1]?.targetIndices, [2]);
+  assert.match(batches[1]?.userPrompt ?? "", /ids 2/);
+});
+
+test("translateWithLLM streams successful LibreTranslate cues", async () => {
+  const values = new Map<string, unknown>();
+  (globalThis as any).chrome = {
+    storage: {
+      local: {
+        get: async (key: string) => {
+          const value = values.get(key);
+          return value === undefined ? {} : { [key]: value };
+        },
+        set: async (entries: Record<string, unknown>) => {
+          for (const [key, value] of Object.entries(entries)) {
+            values.set(key, value);
+          }
+        },
+      },
+    },
+  };
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ translatedText: ["One EN", "Two EN"] }), {
+      status: 200,
+    })) as typeof fetch;
+
+  const emitted: Cue[][] = [];
+  const result = await translateWithLLM(
+    [
+      { start: 0, end: 1, text: "One" },
+      { start: 1, end: 2, text: "Two" },
+    ],
+    {
+      provider: "libretranslate",
+      endpoint: "http://127.0.0.1:5000/translate",
+      apiKey: "",
+      model: "libretranslate",
+      batchSize: 25,
+      contextWindow: 0,
+      maxParallel: 1,
+    },
+    { onBatch: (batch) => emitted.push(batch) },
+  );
+
+  assert.deepEqual(result, { total: 2, complete: true });
+  assert.deepEqual(emitted.flat(), [
+    { start: 0, end: 1, text: "One EN" },
+    { start: 1, end: 2, text: "Two EN" },
+  ]);
+});
+
+test("translateWithLLM marks missing or failed batches incomplete", async () => {
+  (globalThis as any).chrome = {
+    storage: {
+      local: {
+        get: async () => ({},
+        ),
+        set: async () => {},
+      },
+    },
+  };
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        choices: [{ message: { content: '{"translations":{"0":"Translated"}}' } }],
+      }),
+      { status: 200 },
+    )) as typeof fetch;
+
+  const emitted: Cue[][] = [];
+  const result = await translateWithLLM(
+    [
+      { start: 0, end: 1, text: "One" },
+      { start: 1, end: 2, text: "Two" },
+    ],
+    {
+      provider: "openai-compatible",
+      endpoint: "https://example.test/chat",
+      apiKey: "key",
+      model: "test-model",
+      batchSize: 2,
+      contextWindow: 0,
+      maxParallel: 1,
+    },
+    { onBatch: (batch) => emitted.push(batch) },
+  );
+
+  assert.equal(result.complete, false);
+  assert.equal(result.total, 2);
+  assert.deepEqual(
+    emitted.flat().map((cue) => cue.text),
+    ["One", "Two"],
+  );
+});
+
+test("translateWithLLM respects an already-aborted signal", async () => {
+  (globalThis as any).chrome = {
+    storage: {
+      local: {
+        get: async () => ({}),
+        set: async () => {},
+      },
+    },
+  };
+  const controller = new AbortController();
+  controller.abort();
+  let emitted = 0;
+  const result = await translateWithLLM(
+    [{ start: 0, end: 1, text: "Hello" }],
+    {
+      provider: "libretranslate",
+      endpoint: "http://127.0.0.1:5000/translate",
+      apiKey: "",
+      model: "libretranslate",
+      batchSize: 25,
+      contextWindow: 0,
+      maxParallel: 1,
+    },
+    {
+      signal: controller.signal,
+      onBatch: () => {
+        emitted++;
+      },
+    },
+  );
+
+  assert.deepEqual(result, { total: 0, complete: false });
+  assert.equal(emitted, 0);
+});
+
+test("withTimeout rejects after a short timeout and cleans up abort listeners", async () => {
+  const controller = new AbortController();
+  const timeout = withTimeout(controller.signal, 10);
+  await assert.rejects(
+    new Promise<void>((_resolve, reject) => {
+      timeout.signal.addEventListener("abort", () => reject(timeout.signal.reason));
+    }),
+    /provider request timed out/,
+  );
+  timeout.cancel();
 });
