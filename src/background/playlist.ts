@@ -10,9 +10,24 @@
 import { parseVtt } from "./vtt-parser.js";
 import type { Cue } from "../shared/types.js";
 
-export async function pageFetch(tabId: number, url: string): Promise<string> {
+export async function pageFetch(
+  tabId: number,
+  url: string,
+  signal?: AbortSignal,
+): Promise<string> {
   return new Promise((resolve, reject) => {
+    const abort = () => reject(new DOMException("Fetch aborted", "AbortError"));
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
     chrome.tabs.sendMessage(tabId, { type: "fetch-url", url }, (response) => {
+      signal?.removeEventListener("abort", abort);
+      if (signal?.aborted) {
+        abort();
+        return;
+      }
       if (chrome.runtime.lastError) {
         reject(new Error(chrome.runtime.lastError.message));
         return;
@@ -33,11 +48,10 @@ export async function pageFetch(tabId: number, url: string): Promise<string> {
 export async function fetchCuesFromPlaylist(
   tabId: number,
   playlistUrl: string,
-  _signal: AbortSignal,
+  signal: AbortSignal,
 ): Promise<Cue[]> {
-  // Note: signal ignored — pageFetch doesn't support abort yet
   console.log("[drtv-en/bg] fetching playlist", playlistUrl);
-  const text = await pageFetch(tabId, playlistUrl);
+  const text = await pageFetch(tabId, playlistUrl, signal);
   const segmentUris = parseM3u8Segments(text);
   console.log("[drtv-en/bg] playlist segment count", { playlistUrl, count: segmentUris.length });
   if (segmentUris.length === 0) throw new Error("playlist had no segments");
@@ -46,7 +60,7 @@ export async function fetchCuesFromPlaylist(
   const segmentUrls = segmentUris.map((u) => new URL(u, base).toString());
 
   const results = await Promise.all(
-    segmentUrls.map((u) => pageFetch(tabId, u)),
+    segmentUrls.map((u) => pageFetch(tabId, u, signal)),
   );
 
   const merged: Cue[] = [];
@@ -66,9 +80,9 @@ export async function fetchCuesFromPlaylist(
 export async function fetchCuesFromSingleVtt(
   tabId: number,
   url: string,
-  _signal: AbortSignal,
+  signal: AbortSignal,
 ): Promise<Cue[]> {
-  const text = await pageFetch(tabId, url);
+  const text = await pageFetch(tabId, url, signal);
   return parseVtt(text);
 }
 

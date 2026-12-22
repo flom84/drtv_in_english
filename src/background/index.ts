@@ -319,7 +319,7 @@ async function tryResolveFromMaster(
     // blocked by CORS in Chrome. The content script shares the dr.dk
     // origin and pulls it without trouble — same path as the playlist
     // and segment fetches.
-    const text = await pageFetch(tabId, masterUrl);
+    const text = await pageFetch(tabId, masterUrl, signal);
     const tracks = parseSubtitleTracks(text);
     const danish = pickDanishTrack(tracks);
     if (!danish || !danish.uri) {
