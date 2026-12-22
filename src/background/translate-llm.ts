@@ -534,12 +534,10 @@ async function callChatCompletions(
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: userPrompt },
     ],
-    temperature: 1.0,
-    // Ensure JSON output (OpenAI standard, widely supported by compat servers)
-    response_format: { type: "json_object" },
-    // Disable reasoning/thinking for faster responses (Qwen-specific)
-    chat_template_kwargs: { enable_thinking: false },
   };
+  if (cfg.provider === "alx") {
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
   const res = await fetch(cfg.endpoint, {
     method: "POST",
     signal,
