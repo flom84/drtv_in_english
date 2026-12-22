@@ -59,9 +59,23 @@ export async function fetchCuesFromPlaylist(
   const base = new URL(playlistUrl);
   const segmentUrls = segmentUris.map((u) => new URL(u, base).toString());
 
-  const results = await Promise.all(
-    segmentUrls.map((u) => pageFetch(tabId, u, signal)),
+  const MAX_SEGMENT_FETCHES = 6;
+  const results: string[] = new Array(segmentUrls.length);
+  let nextSegment = 0;
+  const workers = Array.from(
+    { length: Math.min(MAX_SEGMENT_FETCHES, segmentUrls.length) },
+    async () => {
+      while (nextSegment < segmentUrls.length) {
+        const index = nextSegment++;
+        results[index] = await pageFetch(
+          tabId,
+          segmentUrls[index]!,
+          signal,
+        );
+      }
+    },
   );
+  await Promise.all(workers);
 
   const merged: Cue[] = [];
   const seen = new Set<string>();
