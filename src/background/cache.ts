@@ -26,6 +26,24 @@ export interface CacheEntry {
   createdAt: number;
 }
 
+function isCueArray(value: unknown): value is Cue[] {
+  return (
+    Array.isArray(value) &&
+    value.every((cue) => {
+      if (!cue || typeof cue !== "object") return false;
+      const candidate = cue as Record<string, unknown>;
+      return (
+        typeof candidate.start === "number" &&
+        Number.isFinite(candidate.start) &&
+        typeof candidate.end === "number" &&
+        Number.isFinite(candidate.end) &&
+        candidate.end >= candidate.start &&
+        typeof candidate.text === "string"
+      );
+    })
+  );
+}
+
 function makeKey(
   episodeId: string,
   hash: string,
@@ -68,7 +86,12 @@ export async function getCachedCues(
         const entry = req.result as CacheEntry | undefined;
         if (!entry) return resolve(null);
         try {
-          resolve(JSON.parse(entry.cuesJson) as Cue[]);
+          const parsed: unknown = JSON.parse(entry.cuesJson);
+          if (!isCueArray(parsed)) {
+            resolve(null);
+            return;
+          }
+          resolve(parsed);
         } catch {
           resolve(null);
         }
