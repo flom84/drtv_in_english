@@ -114,6 +114,8 @@ export class BufferGuard {
     this.active = false;
     this.video.removeEventListener("timeupdate", this.check);
     this.video.removeEventListener("seeking", this.check);
+    this.video.removeEventListener("pause", this.onPause);
+    this.video.removeEventListener("play", this.onPlay);
   }
 
   destroy(): void {
