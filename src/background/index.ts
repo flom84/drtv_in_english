@@ -174,7 +174,7 @@ async function runJob(
     if (
       (cfg.provider !== "libretranslate" && !cfg.apiKey) ||
       !cfg.endpoint ||
-      !cfg.model
+      (cfg.provider !== "libretranslate" && !cfg.model)
     ) {
       console.warn("[drtv-en/bg] missing provider config", cfg);
       send({
