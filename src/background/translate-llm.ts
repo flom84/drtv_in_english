@@ -39,7 +39,7 @@ const SYSTEM_PROMPT =
 // for many minutes — the fetch never settles. 90s comfortably covers
 // slow legitimate responses; anything longer is almost certainly hung.
 const PROVIDER_TIMEOUT_MS = 90_000;
-const LIBRE_TRANSLATE_MAX_REQUEST_CHARS = 48_000;
+const LIBRE_TRANSLATE_MAX_REQUEST_BYTES = 48_000;
 
 function withTimeout(
   signal: AbortSignal | undefined,
@@ -80,7 +80,7 @@ export async function translateWithLLM(
       ? buildLibreTranslateBatches(
           cues,
           batchSize,
-          LIBRE_TRANSLATE_MAX_REQUEST_CHARS,
+          LIBRE_TRANSLATE_MAX_REQUEST_BYTES,
         )
       : buildBatches(cues, batchSize, cfg.contextWindow);
   console.log("[drtv-en/bg] translation plan", {
@@ -252,26 +252,27 @@ interface Batch {
 function buildLibreTranslateBatches(
   cues: Cue[],
   maxCueCount: number,
-  maxRequestChars: number,
+  maxRequestBytes: number,
 ): Batch[] {
   const out: Batch[] = [];
   let targetIndices: number[] = [];
-  let requestChars = 0;
+  let requestBytes = 0;
+  const encoder = new TextEncoder();
 
   for (let i = 0; i < cues.length; i++) {
-    const cueChars = cues[i]!.text.length;
+    const cueBytes = encoder.encode(cues[i]!.text).length;
     if (
       targetIndices.length > 0 &&
       (targetIndices.length >= maxCueCount ||
-        requestChars + cueChars > maxRequestChars)
+        requestBytes + cueBytes > maxRequestBytes)
     ) {
       out.push({ targetIndices, userPrompt: "" });
       targetIndices = [];
-      requestChars = 0;
+      requestBytes = 0;
     }
 
     targetIndices.push(i);
-    requestChars += cueChars;
+    requestBytes += cueBytes;
   }
 
   if (targetIndices.length > 0) {
