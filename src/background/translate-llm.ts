@@ -39,6 +39,7 @@ const SYSTEM_PROMPT =
 // for many minutes — the fetch never settles. 90s comfortably covers
 // slow legitimate responses; anything longer is almost certainly hung.
 const PROVIDER_TIMEOUT_MS = 90_000;
+const LIBRE_TRANSLATE_MAX_REQUEST_CHARS = 48_000;
 
 function withTimeout(
   signal: AbortSignal | undefined,
@@ -70,12 +71,18 @@ export async function translateWithLLM(
 ): Promise<number> {
   if (cues.length === 0) return 0;
 
-  // LibreTranslate handles a larger joined text efficiently. With the
-  // normal five-cue LLM batch size, a full episode becomes hundreds of
-  // serial localhost requests and looks permanently stuck in the UI.
   const batchSize =
-    cfg.provider === "libretranslate" ? Math.max(cfg.batchSize, 25) : cfg.batchSize;
-  const batches = buildBatches(cues, batchSize, cfg.contextWindow);
+    cfg.provider === "libretranslate"
+      ? Math.max(cfg.batchSize, 25)
+      : cfg.batchSize;
+  const batches =
+    cfg.provider === "libretranslate"
+      ? buildLibreTranslateBatches(
+          cues,
+          batchSize,
+          LIBRE_TRANSLATE_MAX_REQUEST_CHARS,
+        )
+      : buildBatches(cues, batchSize, cfg.contextWindow);
   console.log("[drtv-en/bg] translation plan", {
     provider: cfg.provider,
     cueCount: cues.length,
@@ -236,6 +243,37 @@ export async function translateWithLLM(
 interface Batch {
   targetIndices: number[];
   userPrompt: string;
+}
+
+function buildLibreTranslateBatches(
+  cues: Cue[],
+  maxCueCount: number,
+  maxRequestChars: number,
+): Batch[] {
+  const out: Batch[] = [];
+  let targetIndices: number[] = [];
+  let requestChars = 0;
+
+  for (let i = 0; i < cues.length; i++) {
+    const cueChars = cues[i]!.text.length;
+    if (
+      targetIndices.length > 0 &&
+      (targetIndices.length >= maxCueCount ||
+        requestChars + cueChars > maxRequestChars)
+    ) {
+      out.push({ targetIndices, userPrompt: "" });
+      targetIndices = [];
+      requestChars = 0;
+    }
+
+    targetIndices.push(i);
+    requestChars += cueChars;
+  }
+
+  if (targetIndices.length > 0) {
+    out.push({ targetIndices, userPrompt: "" });
+  }
+  return out;
 }
 
 function buildBatches(
