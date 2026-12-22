@@ -196,8 +196,15 @@ export class BufferGuard {
   }
 
   private frontierAhead(t: number): number {
-    // Linear scan is fine — schedules are O(few hundred) cues.
-    for (let i = 0; i < this.starts.length; i++) {
+    const threshold = t - 0.25;
+    let low = 0;
+    let high = this.starts.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.starts[mid]! < threshold) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < this.starts.length; i++) {
       if (this.starts[i]! < t - 0.25) continue;
       if (!this.ready[i]) return i;
     }
@@ -205,10 +212,15 @@ export class BufferGuard {
   }
 
   private firstAhead(t: number): number {
-    for (let i = 0; i < this.starts.length; i++) {
-      if (this.starts[i]! >= t - 0.25) return i;
+    const threshold = t - 0.25;
+    let low = 0;
+    let high = this.starts.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.starts[mid]! < threshold) low = mid + 1;
+      else high = mid;
     }
-    return -1;
+    return low < this.starts.length ? low : -1;
   }
 
   private resume(): void {
