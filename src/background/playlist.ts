@@ -91,15 +91,6 @@ export async function fetchCuesFromPlaylist(
   return merged;
 }
 
-export async function fetchCuesFromSingleVtt(
-  tabId: number,
-  url: string,
-  signal: AbortSignal,
-): Promise<Cue[]> {
-  const text = await pageFetch(tabId, url, signal);
-  return parseVtt(text);
-}
-
 function parseM3u8Segments(body: string): string[] {
   return body
     .split(/\r?\n/)

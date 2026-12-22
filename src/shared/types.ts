@@ -25,7 +25,6 @@ export type TranslationState =
   | "waiting-for-vtt"
   | "fetching-vtt"
   | "parsing"
-  | "translating"
-  | "done";
+  | "translating";
 
 export const PORT_NAME = "drtv-en";
