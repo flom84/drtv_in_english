@@ -409,6 +409,11 @@ async function callLibreTranslate(
     const translatedTexts = Array.isArray(data.translatedText)
       ? data.translatedText
       : [data.translatedText];
+    if (!translatedTexts.every((text) => typeof text === "string")) {
+      throw new Error(
+        "libretranslate returned invalid translatedText; every cue must be a string",
+      );
+    }
     if (translatedTexts.length !== targetIndices.length) {
       throw new Error(
         `libretranslate returned ${translatedTexts.length} cues for ${targetIndices.length}`,
