@@ -27,7 +27,7 @@ interface EpisodeState {
   menu: MenuController;
   menuAbort: AbortController;
   guard: BufferGuard;
-  port: chrome.runtime.Port;
+  port: chrome.runtime.Port | null;
   // DR's subtitle button is a toggle. We remember what we last drove
   // it to so picking Dansk vs Off doesn't double-click and undo itself.
   drSubsOn: boolean;
@@ -106,7 +106,7 @@ async function bootEpisode(episodeId: string): Promise<void> {
     console.log(TAG, "port disconnected");
     if (state === s) {
       // Background went away — don't keep a dead port reference.
-      s.port = null as unknown as chrome.runtime.Port;
+      s.port = null;
     }
   });
   sendForState(s, {
