@@ -34,7 +34,7 @@ interface CacheMetadata {
   createdAt: number;
 }
 
-function isCueArray(value: unknown): value is Cue[] {
+export function isCueArray(value: unknown): value is Cue[] {
   return (
     Array.isArray(value) &&
     value.every((cue) => {

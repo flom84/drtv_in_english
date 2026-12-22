@@ -258,7 +258,7 @@ interface Batch {
   userPrompt: string;
 }
 
-function buildLibreTranslateBatches(
+export function buildLibreTranslateBatches(
   cues: Cue[],
   maxCueCount: number,
   maxRequestBytes: number,
@@ -568,7 +568,7 @@ async function callChatCompletions(
   return data.choices?.[0]?.message?.content ?? "";
 }
 
-function parseTranslations(
+export function parseTranslations(
   raw: string,
   targetIndices: number[],
 ): Map<number, string> {
