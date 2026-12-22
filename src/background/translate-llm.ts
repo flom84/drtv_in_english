@@ -107,7 +107,6 @@ export async function translateWithLLM(
     batchIndices: number[],
   ): Promise<{
     success: boolean;
-    saved: boolean;
     failedBatchIndices: number[];
   }> => {
     const remaining = new Set<number>(batchIndices);
@@ -200,13 +199,11 @@ export async function translateWithLLM(
     });
 
     // Save on first successful round
-    let saved = false;
     if (success && persistedMaxParallel === null) {
       await saveMaxParallel(cfg.provider, cfg.model, concurrency);
-      saved = true;
     }
 
-    return { success, saved, failedBatchIndices: [...failedBatchIndices] };
+    return { success, failedBatchIndices: [...failedBatchIndices] };
   };
 
   // Start with current concurrency, halve if needed
