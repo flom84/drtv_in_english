@@ -92,6 +92,14 @@ function setApiKeyLabel(provider: Provider): void {
       : "API key";
 }
 
+function setModelField(provider: Provider): void {
+  const model = $("model");
+  model.disabled = provider === "libretranslate";
+  if (provider === "libretranslate") {
+    model.value = PROVIDER_PRESETS.libretranslate.model;
+  }
+}
+
 async function init(): Promise<void> {
   populateProviders();
   const cfg = await loadProviderConfig();
@@ -101,11 +109,13 @@ async function init(): Promise<void> {
   $("model").value = cfg.model || PROVIDER_PRESETS[cfg.provider].model;
   $("apiKey").value = cfg.apiKey;
   setApiKeyLabel(cfg.provider);
+  setModelField(cfg.provider);
 
   $sel("provider").addEventListener("change", () => {
     const provider = $sel("provider").value as Provider;
     applyPreset(provider);
     setApiKeyLabel(provider);
+    setModelField(provider);
   });
 
   document.getElementById("save")!.addEventListener("click", async () => {
@@ -115,10 +125,15 @@ async function init(): Promise<void> {
     const endpoint = $("endpoint").value.trim();
     const model = $("model").value.trim();
     const apiKey = $("apiKey").value;
-    if (!endpoint || !model || (provider !== "libretranslate" && !apiKey)) {
+    if (
+      !endpoint ||
+      (provider !== "libretranslate" && (!model || !apiKey))
+    ) {
       status.classList.add("error");
       status.textContent =
-        "Endpoint, model, and API key are all required.";
+        provider === "libretranslate"
+          ? "Endpoint is required."
+          : "Endpoint, model, and API key are all required.";
       return;
     }
 
