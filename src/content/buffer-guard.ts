@@ -67,7 +67,7 @@ export class BufferGuard {
   // and parse the Danish VTT.
   beginGate(): void {
     this.active = true;
-    this.userPaused = false;
+    this.userPaused = this.video.paused;
     this.autoPaused = true;
     this.requiredRunwayS = RUNWAY_BASE_S;
     if (!this.video.paused) this.video.pause();

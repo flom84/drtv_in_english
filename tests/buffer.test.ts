@@ -54,3 +54,23 @@ test("BufferGuard reset and disable restore normal playback", async () => {
   guard.stop();
   guard.destroy();
 });
+
+test("BufferGuard preserves an existing manual pause", async () => {
+  const { BufferGuard } = await import("../src/content/buffer-guard.ts");
+  const video = dom.window.document.createElement("video");
+  dom.window.document.body.append(video);
+  Object.defineProperty(video, "paused", { value: true, configurable: true });
+  let status: string | null = null;
+  const guard = new BufferGuard(video as unknown as HTMLVideoElement, (msg) => {
+    status = msg;
+  });
+
+  guard.beginGate();
+  guard.setSchedule([1, 3, 5]);
+  guard.markReady([1, 3, 5]);
+  guard.reset();
+
+  assert.equal(status, null);
+  assert.equal(video.paused, true);
+  guard.destroy();
+});
