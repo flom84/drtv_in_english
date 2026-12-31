@@ -42,13 +42,19 @@ classDiagram
 
     class BufferGuard {
       -video HTMLVideoElement
+      -onStatus function
       -starts number[]
+      -startIndices Map~number, number[]~
       -ready boolean[]
       -active boolean
       -autoPaused boolean
+      -userPaused boolean
+      -requiredRunwayS number
+      -lastResumeAt number
       +setSchedule(starts)
       +markReady(cueStarts)
       +beginGate()
+      +reset()
       +enable()
       +disable()
       +stop()
@@ -137,6 +143,25 @@ classDiagram
       +buildBatches(cues, batchSize, contextWindow) Batch[]
       +buildLibreTranslateBatches(cues, count, maxBytes) Batch[]
       +parseTranslations(raw, targetIndices) Map
+    }
+
+    class EncodedVttText {
+      <<interface>>
+      +text string
+      +replacements VttReplacement[]
+    }
+
+    class VttReplacement {
+      <<interface>>
+      +marker string
+      +placeholder string
+      +source string
+    }
+
+    class VttText {
+      <<module>>
+      +encodeVttText(text, cueIndex, format) EncodedVttText
+      +restoreVttText(translated, encoded) string?
     }
 
     class ProviderAdapters {
@@ -288,6 +313,9 @@ classDiagram
   VttParser --> Cue
 
   BackgroundServiceWorker --> TranslationPipeline : translates cue batches
+  TranslationPipeline --> VttText : protects WebVTT markup
+  VttText --> EncodedVttText
+  EncodedVttText *-- VttReplacement
   TranslationPipeline --> ProviderAdapters : calls provider-specific API
   TranslationPipeline --> TranslateLLMOptions
   TranslationPipeline --> ProviderConfig
@@ -435,5 +463,6 @@ segment requests for readability; the fetcher uses a bounded worker pool.
 - Background orchestration: [`src/background/index.ts`](../src/background/index.ts)
 - Subtitle discovery and parsing: [`src/background/vtt-sniffer.ts`](../src/background/vtt-sniffer.ts), [`src/background/master-manifest.ts`](../src/background/master-manifest.ts), [`src/background/playlist.ts`](../src/background/playlist.ts), [`src/background/vtt-parser.ts`](../src/background/vtt-parser.ts)
 - Translation providers and batching: [`src/background/translate-llm.ts`](../src/background/translate-llm.ts)
+- WebVTT text placeholders: [`src/background/vtt-text.ts`](../src/background/vtt-text.ts)
 - Translation cache: [`src/background/cache.ts`](../src/background/cache.ts)
 - Shared contracts and settings: [`src/shared/types.ts`](../src/shared/types.ts), [`src/shared/storage.ts`](../src/shared/storage.ts)

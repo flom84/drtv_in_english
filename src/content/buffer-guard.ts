@@ -24,6 +24,12 @@ const RUNWAY_MAX_S = 30;
 // If we manage to play for this long after resuming, the streak resets.
 const RUNWAY_STREAK_RESET_MS = 15_000;
 
+/**
+ * Gates media playback until translated subtitle cues provide enough runway.
+ *
+ * The guard distinguishes pauses it starts from pauses initiated by the
+ * viewer and can increase its resume threshold after repeated buffer states.
+ */
 export class BufferGuard {
   private video: HTMLVideoElement;
   private onStatus: (msg: string | null) => void;
@@ -36,6 +42,12 @@ export class BufferGuard {
   private requiredRunwayS = RUNWAY_BASE_S;
   private lastResumeAt = 0;
 
+  /**
+   * Attach buffering and manual playback tracking to a video element.
+   *
+   * @param video - Media element whose playback is guarded.
+   * @param onStatus - Callback for buffer status or null to clear it.
+   */
   constructor(video: HTMLVideoElement, onStatus: (msg: string | null) => void) {
     this.video = video;
     this.onStatus = onStatus;
@@ -45,6 +57,11 @@ export class BufferGuard {
     video.addEventListener("play", this.onPlay);
   }
 
+  /**
+   * Replace the cue start schedule and reset translation readiness.
+   *
+   * @param starts - Source cue start times in seconds.
+   */
   setSchedule(starts: number[]): void {
     this.starts = starts;
     this.startIndices.clear();
@@ -58,10 +75,12 @@ export class BufferGuard {
     this.check();
   }
 
-  // Gate playback immediately, before any schedule arrives. Called when
-  // the user picks English so the video pauses right away instead of
-  // playing on for the second-or-two it takes the background to fetch
-  // and parse the Danish VTT.
+  /**
+   * Pause immediately while waiting for the first cue schedule.
+   *
+   * Records whether the viewer had already paused so automatic resume does
+   * not override a manual pause.
+   */
   beginGate(): void {
     this.active = true;
     this.userPaused = this.video.paused;
@@ -71,6 +90,11 @@ export class BufferGuard {
     this.onStatus("Preparing English subtitles…");
   }
 
+  /**
+   * Mark matching source cues as translated.
+   *
+   * @param cueStarts - Start times of translated source cues, in seconds.
+   */
   markReady(cueStarts: number[]): void {
     for (const t of cueStarts) {
       const key = Math.round(t * 1000);
@@ -85,6 +109,11 @@ export class BufferGuard {
     this.check();
   }
 
+  /**
+   * Clear cue state and resume after an automatic pause.
+   *
+   * Existing manual pauses remain paused.
+   */
   reset(): void {
     this.starts = [];
     this.startIndices.clear();
@@ -93,20 +122,28 @@ export class BufferGuard {
     this.onStatus(null);
   }
 
+  /**
+   * Enable buffering checks and evaluate the current playhead immediately.
+   */
   enable(): void {
     this.active = true;
     this.check();
   }
 
+  /**
+   * Disable buffering checks and resume after an automatic pause.
+   */
   disable(): void {
     this.active = false;
     if (this.autoPaused) this.resume();
     this.onStatus(null);
   }
 
-  // Stop the guard without clearing the overlay — used when the
-  // translation is done and we want the "English subtitles ready"
-  // message to persist without check() overwriting it.
+  /**
+   * Stop guarding and leave the current status message unchanged.
+   *
+   * Removes media event listeners while retaining any status already shown.
+   */
   stop(): void {
     this.active = false;
     this.video.removeEventListener("timeupdate", this.check);
@@ -115,6 +152,9 @@ export class BufferGuard {
     this.video.removeEventListener("play", this.onPlay);
   }
 
+  /**
+   * Remove all media event listeners owned by this guard.
+   */
   destroy(): void {
     this.video.removeEventListener("timeupdate", this.check);
     this.video.removeEventListener("seeking", this.check);
@@ -122,6 +162,9 @@ export class BufferGuard {
     this.video.removeEventListener("play", this.onPlay);
   }
 
+  /**
+   * Evaluate playback readiness and pause or resume as required.
+   */
   private check = (): void => {
     if (!this.active) return;
     if (this.starts.length === 0) {
@@ -187,10 +230,21 @@ export class BufferGuard {
     }
   };
 
+  /**
+   * Return the status label shown while English cues are buffering.
+   *
+   * @returns Buffering status text.
+   */
   private bufferLabel(): string {
     return "Buffering English subtitles…";
   }
 
+  /**
+   * Find the first untranslated cue at or ahead of the playhead.
+   *
+   * @param t - Current playback time in seconds.
+   * @returns Cue index, or -1 when all remaining cues are ready.
+   */
   private frontierAhead(t: number): number {
     const threshold = t - 0.25;
     let low = 0;
@@ -207,6 +261,12 @@ export class BufferGuard {
     return -1;
   }
 
+  /**
+   * Find the first cue that may be encountered by the viewer.
+   *
+   * @param t - Current playback time in seconds.
+   * @returns Cue index, or -1 when the playhead is past the schedule.
+   */
   private firstAhead(t: number): number {
     const threshold = t - 0.25;
     let low = 0;
@@ -219,6 +279,12 @@ export class BufferGuard {
     return low < this.starts.length ? low : -1;
   }
 
+  /**
+   * Resume playback unless the viewer previously paused manually.
+   *
+   * Records the resume time for buffer-streak hysteresis. Rejected play calls
+   * leave playback stopped for the viewer to retry.
+   */
   private resume(): void {
     this.autoPaused = false;
     this.lastResumeAt = Date.now();
@@ -229,10 +295,16 @@ export class BufferGuard {
     });
   }
 
+  /**
+   * Record manual pauses while excluding pauses started by this guard.
+   */
   private onPause = (): void => {
     if (!this.autoPaused) this.userPaused = true;
   };
 
+  /**
+   * Clear manual-pause state and re-pause if a user resumes during gating.
+   */
   private onPlay = (): void => {
     this.userPaused = false;
     // If the user clicked play while we're still gating (no runway yet),

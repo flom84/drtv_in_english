@@ -1,8 +1,24 @@
+/**
+ * WebVTT text encoded with stable placeholders for markup and line breaks.
+ *
+ * Markers are used to validate translation output. Placeholders may differ
+ * from markers when an HTML-safe representation is needed.
+ */
 export interface EncodedVttText {
+  /** Text sent to the translation provider. */
   text: string;
+  /** Original values replaced by provider-safe placeholders. */
   replacements: Array<{ marker: string; placeholder: string; source: string }>;
 }
 
+/**
+ * Replace WebVTT tags and line breaks with unique placeholders.
+ *
+ * @param text - Raw cue text, including WebVTT markup.
+ * @param cueIndex - Cue position used to namespace generated markers.
+ * @param format - Plain marker text or an HTML-safe span placeholder.
+ * @returns Encoded text and the replacements needed to restore it.
+ */
 export function encodeVttText(
   text: string,
   cueIndex: number,
@@ -21,6 +37,14 @@ export function encodeVttText(
   return { text: encoded, replacements };
 }
 
+/**
+ * Restore WebVTT markup and line breaks after translation.
+ *
+ * @param translated - Text returned by the translation provider.
+ * @param encoded - Encoding result produced for the same cue.
+ * @returns Restored cue text, or null if placeholders are missing,
+ * duplicated, or reordered.
+ */
 export function restoreVttText(
   translated: string,
   encoded: EncodedVttText
