@@ -135,3 +135,20 @@ test("cache stats backfill metadata for legacy entries", async () => {
   assert.equal(stats.entries, 1);
   assert.ok(stats.bytes > 0);
 });
+
+test("cache rejects malformed cue arrays", async () => {
+  await clearCache();
+  await assert.rejects(
+    putCachedCues(
+      "episode-invalid",
+      "hash",
+      "provider",
+      "model",
+      "endpoint",
+      [{ start: 2, end: 1, text: "Invalid" }] as unknown as
+        Parameters<typeof putCachedCues>[5],
+    ),
+    /malformed cue array/,
+  );
+  assert.deepEqual(await getCacheStats(), { entries: 0, bytes: 0 });
+});

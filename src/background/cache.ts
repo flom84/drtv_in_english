@@ -143,6 +143,9 @@ export async function putCachedCues(
   endpoint: string,
   cues: Cue[],
 ): Promise<void> {
+  if (!isCueArray(cues)) {
+    throw new TypeError("Cannot cache malformed cue array");
+  }
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
