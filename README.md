@@ -39,6 +39,9 @@ src/
 icons/
 ```
 
+See the [class diagram](./docs/class-diagram.md) for runtime components,
+responsibilities, and relationships.
+
 ## Screenshots
 
 ![Options page](package/assets/drtv-in-english-options-chrome.jpg)
