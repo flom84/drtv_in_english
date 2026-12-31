@@ -24,7 +24,7 @@ test("early bridge preserves the VTT message source for the background", async (
     await import("../src/content/early.ts");
     dom.window.dispatchEvent(
       new dom.window.MessageEvent("message", {
-        source: dom.window,
+        source: window,
         data: {
           source: "drtv-en",
           type: "vtt-url",
