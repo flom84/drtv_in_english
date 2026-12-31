@@ -51,6 +51,11 @@ function $div(id: string): HTMLDivElement {
   );
 }
 
+function showError(status: HTMLElement, action: string, error: unknown): void {
+  status.classList.add("error");
+  status.textContent = `${action}: ${error instanceof Error ? error.message : String(error)}`;
+}
+
 function populateProviders(): void {
   const sel = $sel("provider");
   // Alphabetical by label, but keep the generic "OpenAI-compatible"
@@ -199,19 +204,23 @@ async function init(): Promise<void> {
       return;
     }
 
-    const prev = await loadProviderConfig();
-    const next: ProviderConfig = {
-      provider,
-      endpoint,
-      model,
-      apiKey,
-      batchSize: prev.batchSize,
-      contextWindow: prev.contextWindow,
-      maxParallel: prev.maxParallel,
-    };
-    await saveProviderConfig(next);
-    status.textContent = "Saved.";
-    setTimeout(() => (status.textContent = ""), 2000);
+    try {
+      const prev = await loadProviderConfig();
+      const next: ProviderConfig = {
+        provider,
+        endpoint,
+        model,
+        apiKey,
+        batchSize: prev.batchSize,
+        contextWindow: prev.contextWindow,
+        maxParallel: prev.maxParallel,
+      };
+      await saveProviderConfig(next);
+      status.textContent = "Saved.";
+      setTimeout(() => (status.textContent = ""), 2000);
+    } catch (error) {
+      showError(status, "Unable to save settings", error);
+    }
   });
 }
 
@@ -236,8 +245,18 @@ function formatBytes(n: number): string {
 }
 
 $button("clearCache").addEventListener("click", async () => {
-  await clearCache();
-  await refreshCacheStats();
+  const status = $div("status");
+  status.classList.remove("error");
+  try {
+    await clearCache();
+    await refreshCacheStats();
+  } catch (error) {
+    showError(status, "Unable to clear cache", error);
+  }
 });
 
-void init().then(refreshCacheStats);
+void init()
+  .then(refreshCacheStats)
+  .catch((error: unknown) =>
+    showError($div("status"), "Unable to load settings", error),
+  );
