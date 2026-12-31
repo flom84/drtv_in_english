@@ -201,11 +201,13 @@ async function runJob(
       cues.map((c) => `${c.start}|${c.end}|${c.text}`).join("\n"),
     );
     const cached = await getCachedCues(
-      episodeId,
-      sourceHash,
-      cfg.provider,
-      cfg.model,
-      cfg.endpoint,
+      {
+        episodeId,
+        sourceVttHash: sourceHash,
+        provider: cfg.provider,
+        model: cfg.model,
+        endpoint: cfg.endpoint,
+      },
     ).catch((err) => {
       console.warn("[drtv-en/bg] cache lookup failed", err);
       return null;
@@ -240,11 +242,13 @@ async function runJob(
     if (result.complete && !abort.signal.aborted && translated.length > 0) {
       translated.sort((a, b) => a.start - b.start);
       void putCachedCues(
-        episodeId,
-        sourceHash,
-        cfg.provider,
-        cfg.model,
-        cfg.endpoint,
+        {
+          episodeId,
+          sourceVttHash: sourceHash,
+          provider: cfg.provider,
+          model: cfg.model,
+          endpoint: cfg.endpoint,
+        },
         translated,
       ).catch((err) => console.warn("[drtv-en/bg] cache save failed", err));
     }

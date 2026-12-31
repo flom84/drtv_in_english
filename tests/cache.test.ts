@@ -14,26 +14,17 @@ test("cache stores, retrieves, and clears cues", async () => {
   await clearCache();
   const hash = await sha256Hex("source-vtt");
   const cues = [{ start: 1, end: 2, text: "Hello" }];
+  const identity = {
+    episodeId: "episode-1",
+    sourceVttHash: hash,
+    provider: "libretranslate",
+    model: "libretranslate",
+    endpoint: "http://127.0.0.1:5000/translate",
+  };
 
-  await putCachedCues(
-    "episode-1",
-    hash,
-    "libretranslate",
-    "libretranslate",
-    "http://127.0.0.1:5000/translate",
-    cues,
-  );
+  await putCachedCues(identity, cues);
 
-  assert.deepEqual(
-    await getCachedCues(
-      "episode-1",
-      hash,
-      "libretranslate",
-      "libretranslate",
-      "http://127.0.0.1:5000/translate",
-    ),
-    cues,
-  );
+  assert.deepEqual(await getCachedCues(identity), cues);
   const stats = await getCacheStats();
   assert.equal(stats.entries, 1);
   assert.ok(stats.bytes > 0);
@@ -45,21 +36,25 @@ test("cache stores, retrieves, and clears cues", async () => {
 test("cache key separates providers and endpoints", async () => {
   await clearCache();
   await putCachedCues(
-    "episode-2",
-    "hash",
-    "openai-compatible",
-    "model-a",
-    "http://localhost:8080/v1/chat/completions",
+    {
+      episodeId: "episode-2",
+      sourceVttHash: "hash",
+      provider: "openai-compatible",
+      model: "model-a",
+      endpoint: "http://localhost:8080/v1/chat/completions",
+    },
     [{ start: 0, end: 1, text: "Local" }],
   );
 
   assert.equal(
     await getCachedCues(
-      "episode-2",
-      "hash",
-      "openai-compatible",
-      "model-a",
-      "https://remote.example/v1/chat/completions",
+      {
+        episodeId: "episode-2",
+        sourceVttHash: "hash",
+        provider: "openai-compatible",
+        model: "model-a",
+        endpoint: "https://remote.example/v1/chat/completions",
+      },
     ),
     null,
   );
@@ -68,39 +63,47 @@ test("cache key separates providers and endpoints", async () => {
 test("cache keys remain distinct when fields contain separators", async () => {
   await clearCache();
   await putCachedCues(
-    "episode|1",
-    "hash",
-    "provider",
-    "model",
-    "endpoint",
+    {
+      episodeId: "episode|1",
+      sourceVttHash: "hash",
+      provider: "provider",
+      model: "model",
+      endpoint: "endpoint",
+    },
     [{ start: 0, end: 1, text: "First" }],
   );
   await putCachedCues(
-    "episode",
-    "1|hash",
-    "provider",
-    "model",
-    "endpoint",
+    {
+      episodeId: "episode",
+      sourceVttHash: "1|hash",
+      provider: "provider",
+      model: "model",
+      endpoint: "endpoint",
+    },
     [{ start: 0, end: 1, text: "Second" }],
   );
 
   assert.deepEqual(
     await getCachedCues(
-      "episode|1",
-      "hash",
-      "provider",
-      "model",
-      "endpoint",
+      {
+        episodeId: "episode|1",
+        sourceVttHash: "hash",
+        provider: "provider",
+        model: "model",
+        endpoint: "endpoint",
+      },
     ),
     [{ start: 0, end: 1, text: "First" }],
   );
   assert.deepEqual(
     await getCachedCues(
-      "episode",
-      "1|hash",
-      "provider",
-      "model",
-      "endpoint",
+      {
+        episodeId: "episode",
+        sourceVttHash: "1|hash",
+        provider: "provider",
+        model: "model",
+        endpoint: "endpoint",
+      },
     ),
     [{ start: 0, end: 1, text: "Second" }],
   );
@@ -140,13 +143,15 @@ test("cache rejects malformed cue arrays", async () => {
   await clearCache();
   await assert.rejects(
     putCachedCues(
-      "episode-invalid",
-      "hash",
-      "provider",
-      "model",
-      "endpoint",
+      {
+        episodeId: "episode-invalid",
+        sourceVttHash: "hash",
+        provider: "provider",
+        model: "model",
+        endpoint: "endpoint",
+      },
       [{ start: 2, end: 1, text: "Invalid" }] as unknown as
-        Parameters<typeof putCachedCues>[5],
+        Parameters<typeof putCachedCues>[1],
     ),
     /malformed cue array/,
   );

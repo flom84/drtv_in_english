@@ -94,7 +94,6 @@ export async function translateWithLLM(
     contextWindow: cfg.contextWindow,
     batchCount: batches.length,
   });
-  let emitted = 0;
 
   // Load persisted maxParallel for this provider+model, or use configured value
   const persistedMaxParallel = await loadMaxParallel(
@@ -109,152 +108,175 @@ export async function translateWithLLM(
       ? 1
       : (persistedMaxParallel ?? cfg.maxParallel);
 
-  // Adaptive concurrency: track success rate and adjust
-  const attemptWithConcurrency = async (
-    concurrency: number,
-    batchIndices: number[],
-  ): Promise<{
-    success: boolean;
-    failedBatchIndices: number[];
-  }> => {
-    const remaining = new Set<number>(batchIndices);
-    const failedBatchIndices = new Set<number>();
-    let roundFailures = 0;
-    let roundTotal = 0;
+  return runBatchPlan({
+    cues,
+    cfg,
+    opts,
+    batches,
+    persistedMaxParallel,
+    currentConcurrency,
+  });
+}
 
-    const pickNext = (): number | undefined => {
-      if (remaining.size === 0) return undefined;
-      const p = opts.getPlayhead?.() ?? 0;
-      let bestI: number | undefined;
-      let bestD = Infinity;
-      for (const i of remaining) {
-        const indices = batches[i]!.targetIndices;
-        const firstCue = cues[indices[0]!]!;
-        const lastCue = cues[indices[indices.length - 1]!]!;
-        let d: number;
-        if (firstCue.start <= p && p <= lastCue.end) {
-          d = 0;
-        } else if (firstCue.start >= p) {
-          d = firstCue.start - p;
-        } else {
-          d = (p - firstCue.start) * 10 + 1000;
-        }
-        if (d < bestD) {
-          bestD = d;
-          bestI = i;
-        }
-      }
-      if (bestI === undefined) return undefined;
-      remaining.delete(bestI);
-      return bestI;
-    };
+interface TranslationContext {
+  cues: Cue[];
+  cfg: ProviderConfig;
+  opts: TranslateLLMOptions;
+  batches: Batch[];
+  persistedMaxParallel: number | null;
+}
 
-    console.log("[drtv-en/bg] attempt concurrency", concurrency, "remaining batches", remaining.size);
-    const workers: Promise<void>[] = [];
-    for (let w = 0; w < Math.min(concurrency, remaining.size); w++) {
-      workers.push(
-        (async () => {
-          while (remaining.size > 0) {
-            if (opts.signal?.aborted) return;
-            const i = pickNext();
-            if (i === undefined) return;
-            const { targetIndices, userPrompt } = batches[i]!;
-            roundTotal++;
-            let translations: Map<number, string> | null;
-            try {
-              translations = await runBatch(
-                cfg,
-                userPrompt,
-                targetIndices,
-                cues,
-                opts.signal,
-              );
-            } catch (err) {
-              console.warn(
-                "[drtv-en/bg] batch failed",
-                targetIndices,
-                err,
-              );
-              roundFailures++;
-              failedBatchIndices.add(i);
-              translations = null;
-            }
-            if (opts.signal?.aborted) return;
-            if (translations === null) continue;
-            const batchCues: Cue[] = targetIndices.map((idx) => {
-              const src = cues[idx]!;
-              const text = translations.get(idx)?.trim() || src.text;
-              return { start: src.start, end: src.end, text };
-            });
-            emitted += batchCues.length;
-            opts.onBatch(batchCues);
-          }
-        })(),
-      );
-    }
+interface BatchAttempt {
+  failedBatchIndices: number[];
+  emitted: number;
+}
 
-    await Promise.all(workers);
-
-    // If >50% failures, this concurrency level is too high
-    const failureRate = roundTotal > 0 ? roundFailures / roundTotal : 0;
-    const success = failureRate <= 0.5;
-    console.log("[drtv-en/bg] concurrency round summary", {
-      concurrency,
-      roundTotal,
-      roundFailures,
-      failureRate,
-      success,
-    });
-
-    // Save on first successful round
-    if (success && persistedMaxParallel === null) {
-      await saveMaxParallel(
-        cfg.provider,
-        cfg.model,
-        cfg.endpoint,
-        concurrency,
-      );
-    }
-
-    return { success, failedBatchIndices: [...failedBatchIndices] };
-  };
-
-  // Start with current concurrency, halve if needed
-  let pendingBatchIndices = batches.map((_, i) => i);
-  let complete = true;
-  while (currentConcurrency >= 1) {
-    if (opts.signal?.aborted) break;
-    const result = await attemptWithConcurrency(
-      currentConcurrency,
+async function runBatchPlan(
+  context: TranslationContext & { currentConcurrency: number },
+): Promise<{ total: number; complete: boolean }> {
+  let emitted = 0;
+  let pendingBatchIndices = context.batches.map((_, index) => index);
+  while (context.currentConcurrency >= 1) {
+    if (context.opts.signal?.aborted) break;
+    const result = await attemptBatches(
+      context,
+      context.currentConcurrency,
       pendingBatchIndices,
     );
+    emitted += result.emitted;
     if (result.failedBatchIndices.length === 0) {
-      return { total: emitted, complete: !opts.signal?.aborted };
+      return { total: emitted, complete: !context.opts.signal?.aborted };
     }
-    if (currentConcurrency === 1) {
-      const retry = await attemptWithConcurrency(1, result.failedBatchIndices);
-      const remainingFailures = retry.failedBatchIndices;
-      if (remainingFailures.length > 0) complete = false;
-      for (const batchIndex of remainingFailures) {
-        const fallbackCues = batches[batchIndex]!.targetIndices.map(
-          (idx) => cues[idx]!,
+    if (context.currentConcurrency === 1) {
+      const retry = await attemptBatches(context, 1, result.failedBatchIndices);
+      emitted += retry.emitted;
+      for (const batchIndex of retry.failedBatchIndices) {
+        const fallbackCues = context.batches[batchIndex]!.targetIndices.map(
+          (index) => context.cues[index]!,
         );
         emitted += fallbackCues.length;
-        opts.onBatch(fallbackCues);
+        context.opts.onBatch(fallbackCues);
       }
-      return { total: emitted, complete: complete && !opts.signal?.aborted };
+      return {
+        total: emitted,
+        complete:
+          retry.failedBatchIndices.length === 0 &&
+          !context.opts.signal?.aborted,
+      };
     }
     pendingBatchIndices = result.failedBatchIndices;
-    // Retry only failed batches at lower concurrency.
-    currentConcurrency = Math.max(1, Math.floor(currentConcurrency / 2));
+    context.currentConcurrency = Math.max(
+      1,
+      Math.floor(context.currentConcurrency / 2),
+    );
     console.log(
       "[drtv-en/bg] reducing concurrency to",
-      currentConcurrency,
+      context.currentConcurrency,
       "due to failures",
     );
   }
-
   return { total: emitted, complete: false };
+}
+
+async function attemptBatches(
+  context: TranslationContext,
+  concurrency: number,
+  batchIndices: number[],
+): Promise<BatchAttempt> {
+  const remaining = new Set(batchIndices);
+  const failedBatchIndices = new Set<number>();
+  let roundFailures = 0;
+  let roundTotal = 0;
+  let emitted = 0;
+
+  const pickNext = (): number | undefined => {
+    if (remaining.size === 0) return undefined;
+    const playhead = context.opts.getPlayhead?.() ?? 0;
+    let bestIndex: number | undefined;
+    let bestDistance = Infinity;
+    for (const batchIndex of remaining) {
+      const indices = context.batches[batchIndex]!.targetIndices;
+      const firstCue = context.cues[indices[0]!]!;
+      const lastCue = context.cues[indices[indices.length - 1]!]!;
+      const distance =
+        firstCue.start <= playhead && playhead <= lastCue.end
+          ? 0
+          : firstCue.start >= playhead
+            ? firstCue.start - playhead
+            : (playhead - firstCue.start) * 10 + 1000;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = batchIndex;
+      }
+    }
+    if (bestIndex !== undefined) remaining.delete(bestIndex);
+    return bestIndex;
+  };
+
+  console.log(
+    "[drtv-en/bg] attempt concurrency",
+    concurrency,
+    "remaining batches",
+    remaining.size,
+  );
+  const workers = Array.from(
+    { length: Math.min(concurrency, remaining.size) },
+    async () => {
+      while (remaining.size > 0) {
+        if (context.opts.signal?.aborted) return;
+        const batchIndex = pickNext();
+        if (batchIndex === undefined) return;
+        const { targetIndices, userPrompt } = context.batches[batchIndex]!;
+        roundTotal++;
+        let translations: Map<number, string> | null;
+        try {
+          translations = await runBatch(
+            context.cfg,
+            userPrompt,
+            targetIndices,
+            context.cues,
+            context.opts.signal,
+          );
+        } catch (error) {
+          console.warn("[drtv-en/bg] batch failed", targetIndices, error);
+          roundFailures++;
+          failedBatchIndices.add(batchIndex);
+          translations = null;
+        }
+        if (context.opts.signal?.aborted || translations === null) continue;
+        const translatedCues = targetIndices.map((index) => {
+          const cue = context.cues[index]!;
+          return {
+            start: cue.start,
+            end: cue.end,
+            text: translations.get(index)?.trim() || cue.text,
+          };
+        });
+        emitted += translatedCues.length;
+        context.opts.onBatch(translatedCues);
+      }
+    },
+  );
+  await Promise.all(workers);
+
+  const failureRate = roundTotal > 0 ? roundFailures / roundTotal : 0;
+  const success = failureRate <= 0.5;
+  console.log("[drtv-en/bg] concurrency round summary", {
+    concurrency,
+    roundTotal,
+    roundFailures,
+    failureRate,
+    success,
+  });
+  if (success && context.persistedMaxParallel === null) {
+    await saveMaxParallel(
+      context.cfg.provider,
+      context.cfg.model,
+      context.cfg.endpoint,
+      concurrency,
+    );
+  }
+  return { failedBatchIndices: [...failedBatchIndices], emitted };
 }
 
 interface Batch {

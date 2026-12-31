@@ -28,6 +28,14 @@ export interface CacheEntry {
   createdAt: number;
 }
 
+export interface CacheIdentity {
+  episodeId: string;
+  sourceVttHash: string;
+  provider: string;
+  model: string;
+  endpoint: string;
+}
+
 interface CacheMetadata {
   key: string;
   bytes: number;
@@ -52,14 +60,14 @@ export function isCueArray(value: unknown): value is Cue[] {
   );
 }
 
-function makeKey(
-  episodeId: string,
-  hash: string,
-  provider: string,
-  model: string,
-  endpoint: string,
-): string {
-  return JSON.stringify([episodeId, hash, provider, model, endpoint]);
+function makeKey(identity: CacheIdentity): string {
+  return JSON.stringify([
+    identity.episodeId,
+    identity.sourceVttHash,
+    identity.provider,
+    identity.model,
+    identity.endpoint,
+  ]);
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -100,19 +108,13 @@ function transactionAbortError(tx: IDBTransaction): Error {
 }
 
 export async function getCachedCues(
-  episodeId: string,
-  hash: string,
-  provider: string,
-  model: string,
-  endpoint: string,
+  identity: CacheIdentity,
 ): Promise<Cue[] | null> {
   const db = await openDb();
   try {
     return await new Promise<Cue[] | null>((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(
-        makeKey(episodeId, hash, provider, model, endpoint),
-      );
+      const req = tx.objectStore(STORE).get(makeKey(identity));
       req.onsuccess = () => {
         const entry = req.result as CacheEntry | undefined;
         if (!entry) return resolve(null);
@@ -136,11 +138,7 @@ export async function getCachedCues(
 }
 
 export async function putCachedCues(
-  episodeId: string,
-  hash: string,
-  provider: string,
-  model: string,
-  endpoint: string,
+  identity: CacheIdentity,
   cues: Cue[],
 ): Promise<void> {
   if (!isCueArray(cues)) {
@@ -151,12 +149,8 @@ export async function putCachedCues(
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction([STORE, META_STORE], "readwrite");
       const entry: CacheEntry = {
-        key: makeKey(episodeId, hash, provider, model, endpoint),
-        episodeId,
-        sourceVttHash: hash,
-        provider,
-        model,
-        endpoint,
+        key: makeKey(identity),
+        ...identity,
         cuesJson: JSON.stringify(cues),
         createdAt: Date.now(),
       };
