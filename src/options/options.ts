@@ -13,11 +13,14 @@ import {
   isProvider,
 } from "../shared/storage.js";
 import { clearCache, getCacheStats } from "../background/cache.js";
+import { getRequiredElement } from "../shared/dom.js";
 
 function $input(id: string): HTMLInputElement {
-  const el = document.getElementById(id);
-  if (!(el instanceof HTMLInputElement)) throw new Error(`missing or invalid #${id}`);
-  return el;
+  return getRequiredElement(
+    id,
+    (element): element is HTMLInputElement =>
+      element instanceof HTMLInputElement,
+  );
 }
 
 function $(id: string): HTMLInputElement {
@@ -25,11 +28,27 @@ function $(id: string): HTMLInputElement {
 }
 
 function $sel(id: string): HTMLSelectElement {
-  const el = document.getElementById(id);
-  if (!(el instanceof HTMLSelectElement)) {
-    throw new Error(`missing or invalid #${id}`);
-  }
-  return el;
+  return getRequiredElement(
+    id,
+    (element): element is HTMLSelectElement =>
+      element instanceof HTMLSelectElement,
+  );
+}
+
+function $button(id: string): HTMLButtonElement {
+  return getRequiredElement(
+    id,
+    (element): element is HTMLButtonElement =>
+      element instanceof HTMLButtonElement,
+  );
+}
+
+function $div(id: string): HTMLDivElement {
+  return getRequiredElement(
+    id,
+    (element): element is HTMLDivElement =>
+      element instanceof HTMLDivElement,
+  );
 }
 
 function populateProviders(): void {
@@ -127,8 +146,8 @@ async function init(): Promise<void> {
     setModelField(provider);
   });
 
-  document.getElementById("save")!.addEventListener("click", async () => {
-    const status = document.getElementById("status")!;
+  $button("save").addEventListener("click", async () => {
+    const status = $div("status");
     status.classList.remove("error");
     const providerValue = $sel("provider").value;
     if (!isProvider(providerValue)) {
@@ -197,7 +216,7 @@ async function init(): Promise<void> {
 }
 
 async function refreshCacheStats(): Promise<void> {
-  const el = document.getElementById("cacheStats")!;
+  const el = $div("cacheStats");
   try {
     const { entries, bytes } = await getCacheStats();
     if (entries === 0) {
@@ -216,7 +235,7 @@ function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-document.getElementById("clearCache")?.addEventListener("click", async () => {
+$button("clearCache").addEventListener("click", async () => {
   await clearCache();
   await refreshCacheStats();
 });
