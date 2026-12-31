@@ -25,3 +25,15 @@ export function extractEpisodeId(url: string): string | null {
 export function isCurrentEpisodeUrl(url: string, episodeId: string): boolean {
   return extractEpisodeId(url) === episodeId;
 }
+
+export function isVttUrlMessage(
+  value: unknown,
+): value is { source: "drtv-en"; type: "vtt-url"; url: string } {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value as Record<string, unknown>;
+  return (
+    message.source === "drtv-en" &&
+    message.type === "vtt-url" &&
+    typeof message.url === "string"
+  );
+}

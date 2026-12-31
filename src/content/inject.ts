@@ -37,7 +37,9 @@
           ? input
           : input instanceof URL
             ? input.toString()
-            : (input as Request).url;
+            : input instanceof Request
+              ? input.url
+              : String(input);
       if (url && VTT_RE.test(url)) post(url);
     } catch (_err) {
       // ignore

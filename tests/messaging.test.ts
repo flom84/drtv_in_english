@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   extractEpisodeId,
   isCurrentEpisodeUrl,
+  isVttUrlMessage,
 } from "../src/shared/messaging.ts";
 
 test("extractEpisodeId supports DR on-demand URLs", () => {
@@ -44,4 +45,24 @@ test("isCurrentEpisodeUrl rejects stale episode URLs", () => {
     ),
     false,
   );
+});
+
+test("isVttUrlMessage validates page-world message shape", () => {
+  assert.equal(
+    isVttUrlMessage({
+      source: "drtv-en",
+      type: "vtt-url",
+      url: "https://cdn.dr.dk/subtitle.vtt",
+    }),
+    true,
+  );
+  assert.equal(
+    isVttUrlMessage({
+      source: "drtv-en",
+      type: "vtt-url",
+      url: 123,
+    }),
+    false,
+  );
+  assert.equal(isVttUrlMessage(null), false);
 });

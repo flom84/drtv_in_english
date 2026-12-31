@@ -26,6 +26,10 @@ export interface TranslateLLMOptions {
   getPlayhead?: () => number;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 const SYSTEM_PROMPT =
   "You are an expert translator and editor of Danish TV subtitles. " +
   "Your task is to: " +
@@ -46,7 +50,7 @@ export function withTimeout(
   ms: number,
 ): { signal: AbortSignal; cancel: () => void } {
   const ctrl = new AbortController();
-  const onAbort = () => ctrl.abort(signal!.reason);
+  const onAbort = () => ctrl.abort(signal?.reason);
   if (signal) {
     if (signal.aborted) ctrl.abort(signal.reason);
     else signal.addEventListener("abort", onAbort, { once: true });
@@ -431,9 +435,10 @@ export async function callLibreTranslate(
       );
     }
 
-    const data = (await response.json()) as {
-      translatedText?: string | string[];
-    };
+    const data: unknown = await response.json();
+    if (!isRecord(data)) {
+      throw new Error("libretranslate response was not a JSON object");
+    }
     if (
       typeof data.translatedText !== "string" &&
       !Array.isArray(data.translatedText)
@@ -490,10 +495,15 @@ export async function callAnthropic(
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`anthropic ${res.status}: ${await res.text()}`);
-  const data = (await res.json()) as {
-    content?: { type: string; text?: string }[];
-  };
-  const text = data.content?.find((b) => b.type === "text")?.text ?? "";
+  const data: unknown = await res.json();
+  if (!isRecord(data) || !Array.isArray(data.content)) return "";
+  const textBlock = data.content.find(
+    (block) => isRecord(block) && block.type === "text",
+  );
+  const text =
+    isRecord(textBlock) && typeof textBlock.text === "string"
+      ? textBlock.text
+      : "";
   return text;
 }
 
@@ -520,16 +530,23 @@ export async function callOpenAIResponses(
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`openai ${res.status}: ${await res.text()}`);
-  const data = (await res.json()) as {
-    output_text?: string;
-    output?: { content?: { type: string; text?: string }[] }[];
-  };
+  const data: unknown = await res.json();
+  if (!isRecord(data)) return "";
   if (typeof data.output_text === "string" && data.output_text) {
     return data.output_text;
   }
-  for (const item of data.output ?? []) {
-    for (const c of item.content ?? []) {
-      if (c.type === "output_text" && c.text) return c.text;
+  if (Array.isArray(data.output)) {
+    for (const item of data.output) {
+      if (!isRecord(item) || !Array.isArray(item.content)) continue;
+      for (const content of item.content) {
+        if (
+          isRecord(content) &&
+          content.type === "output_text" &&
+          typeof content.text === "string"
+        ) {
+          return content.text;
+        }
+      }
     }
   }
   return "";
@@ -562,10 +579,13 @@ export async function callChatCompletions(
   if (!res.ok) {
     throw new Error(`chat-completions ${res.status}: ${await res.text()}`);
   }
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  return data.choices?.[0]?.message?.content ?? "";
+  const data: unknown = await res.json();
+  if (!isRecord(data) || !Array.isArray(data.choices)) return "";
+  const firstChoice = data.choices[0];
+  if (!isRecord(firstChoice) || !isRecord(firstChoice.message)) return "";
+  return typeof firstChoice.message.content === "string"
+    ? firstChoice.message.content
+    : "";
 }
 
 export function parseTranslations(
@@ -586,11 +606,10 @@ export function parseTranslations(
     return out;
   }
   if (!parsed || typeof parsed !== "object") return out;
-  const obj = parsed as Record<string, unknown>;
+  if (!isRecord(parsed)) return out;
+  const obj = parsed;
   const translations =
-    obj.translations && typeof obj.translations === "object"
-      ? (obj.translations as Record<string, unknown>)
-      : obj;
+    isRecord(obj.translations) ? obj.translations : obj;
   const allow = new Set(targetIndices);
   for (const [key, value] of Object.entries(translations)) {
     const idx = Number(key);

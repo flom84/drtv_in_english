@@ -86,6 +86,57 @@ test("chat completions adapter extracts the first choice", async () => {
   );
 });
 
+test("provider adapters reject malformed JSON response shapes", async () => {
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ content: "not-an-array" }), {
+      status: 200,
+    })) as typeof fetch;
+  assert.equal(
+    await callAnthropic(base, "Translate", new AbortController().signal),
+    "",
+  );
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ output: "not-an-array" }), {
+      status: 200,
+    })) as typeof fetch;
+  assert.equal(
+    await callOpenAIResponses(
+      { ...base, provider: "openai" },
+      "Translate",
+      new AbortController().signal,
+    ),
+    "",
+  );
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ choices: [{ message: { content: 42 } }] }), {
+      status: 200,
+    })) as typeof fetch;
+  assert.equal(
+    await callChatCompletions(
+      { ...base, provider: "openai-compatible" },
+      "Translate",
+      new AbortController().signal,
+    ),
+    "",
+  );
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(["invalid", "shape"]), {
+      status: 200,
+    })) as typeof fetch;
+  await assert.rejects(
+    callLibreTranslate(
+      { ...base, provider: "libretranslate" },
+      [0],
+      [{ start: 0, end: 1, text: "Hello" }],
+      new AbortController().signal,
+    ),
+    /response was not a JSON object/,
+  );
+});
+
 test("LibreTranslate adapter validates array responses", async () => {
   const cues: Cue[] = [
     { start: 0, end: 1, text: "Hello" },

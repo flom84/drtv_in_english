@@ -69,7 +69,8 @@ export class TrackManager {
     const cues = track.cues;
     if (!cues) return;
     for (let i = 0; i < cues.length; i++) {
-      const cue = cues[i] as VTTCue;
+      const cue = cues[i];
+      if (!(cue instanceof VTTCue)) continue;
       this.existingCueKeys.add(cueKey(cue.startTime, cue.endTime, cue.text));
     }
   }

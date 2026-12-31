@@ -13,18 +13,17 @@
 //     from here (it's blocked in Chrome), so the patch must be a
 //     declared MAIN-world content script instead.
 
+import { isVttUrlMessage } from "../shared/messaging.js";
+
 (() => {
   const TAG = "[drtv-en/early]";
 
   window.addEventListener("message", (e: MessageEvent) => {
     if (e.source !== window) return;
-    const data = e.data as { source?: string; type?: string; url?: string } | null;
-    if (!data || data.source !== "drtv-en") return;
-    if (data.type === "vtt-url" && data.url) {
-      chrome.runtime.sendMessage({ type: "vtt-url", url: data.url }).catch(() => {
-        // Background may be asleep at document_start; the next call wakes it.
-      });
-    }
+    if (!isVttUrlMessage(e.data)) return;
+    chrome.runtime.sendMessage({ type: "vtt-url", url: e.data.url }).catch(() => {
+      // Background may be asleep at document_start; the next call wakes it.
+    });
   });
 
   console.log(TAG, "page-world bridge installed");

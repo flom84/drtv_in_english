@@ -32,8 +32,13 @@ export async function pageFetch(
         reject(new Error(chrome.runtime.lastError.message));
         return;
       }
-      if (response && typeof response === "object" && "error" in response) {
-        reject(new Error(response.error as string));
+      if (
+        response &&
+        typeof response === "object" &&
+        "error" in response &&
+        typeof response.error === "string"
+      ) {
+        reject(new Error(response.error));
         return;
       }
       if (typeof response === "string") {

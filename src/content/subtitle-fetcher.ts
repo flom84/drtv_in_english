@@ -7,11 +7,19 @@
 
   // Listen for fetch requests from background
   chrome.runtime.onMessage.addListener(
-    (msg: { type: "fetch-url"; url: string }, _sender, sendResponse) => {
-      if (msg.type !== "fetch-url") return;
+    (msg: unknown, _sender, sendResponse) => {
+      if (
+        typeof msg !== "object" ||
+        msg === null ||
+        (msg as Record<string, unknown>).type !== "fetch-url" ||
+        typeof (msg as Record<string, unknown>).url !== "string"
+      ) {
+        return;
+      }
+      const request = msg as { type: "fetch-url"; url: string };
 
       // Fetch in page context (inherits dr.dk origin, no CORS issue)
-      fetch(msg.url)
+      fetch(request.url)
         .then((res) => {
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
@@ -19,7 +27,11 @@
           return res.text();
         })
         .then(sendResponse)
-        .catch((err) => sendResponse({ error: err.message }));
+        .catch((err: unknown) =>
+          sendResponse({
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
 
       return true; // Keep channel open for async response
     },
