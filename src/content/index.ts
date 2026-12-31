@@ -116,7 +116,7 @@ async function bootEpisode(episodeId: string): Promise<void> {
   });
 
   const menu = await attachMenu({
-    initialTopPosition: false,
+    initialTopPosition: true,
     signal: s.menuAbort.signal,
     onPick: (mode) => {
       if (state === s && !s.destroyed) applySelection(s, mode);

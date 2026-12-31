@@ -20,7 +20,7 @@ export class TrackManager {
   // When true, render cues near the top of the frame — used to dodge
   // burnt-in Danish subtitles on the accessibility ("tale-tekstning")
   // variants of some DR shows.
-  private topPosition = false;
+  private topPosition = true;
 
   constructor(video: HTMLVideoElement) {
     this.video = video;
