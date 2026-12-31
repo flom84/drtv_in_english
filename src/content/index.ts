@@ -38,6 +38,9 @@ interface EpisodeState {
   stallTimer: ReturnType<typeof setInterval> | null;
   lastProgressAt: number;
   onSeek: (() => void) | null;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  pendingTranslation: boolean;
+  pendingPlayhead: number;
 }
 
 // If we reach this long without seeing the FIRST batch of cues, surface a
@@ -87,8 +90,6 @@ async function bootEpisode(episodeId: string): Promise<void> {
   attachStatusOverlay(video);
 
   let lastSent = -1;
-  const port = chrome.runtime.connect({ name: PORT_NAME });
-  port.onMessage.addListener(onPortEvent);
   const menuAbort = new AbortController();
 
   const s: EpisodeState = {
@@ -98,12 +99,15 @@ async function bootEpisode(episodeId: string): Promise<void> {
     menu: NOOP_MENU,
     menuAbort,
     guard,
-    port,
+    port: null,
     drSubsOn: false,
     destroyed: false,
     stallTimer: null,
     lastProgressAt: 0,
     onSeek: null,
+    reconnectTimer: null,
+    pendingTranslation: false,
+    pendingPlayhead: video.currentTime,
   };
   state = s;
   s.onSeek = () => {
@@ -113,19 +117,7 @@ async function bootEpisode(episodeId: string): Promise<void> {
     sendForState(s, { type: "seek", time: video.currentTime });
   };
   video.addEventListener("seeking", s.onSeek);
-
-  port.onDisconnect.addListener(() => {
-    console.log(TAG, "port disconnected");
-    if (state === s) {
-      // Background went away — don't keep a dead port reference.
-      s.port = null;
-    }
-  });
-  sendForState(s, {
-    type: "episode-active",
-    episodeId,
-    url: location.href,
-  });
+  connectPort(s);
 
   const menu = await attachMenu({
     initialTopPosition: true,
@@ -152,6 +144,10 @@ function teardownEpisode(reason: string): void {
   const s = state;
   s.destroyed = true;
   console.log(TAG, "teardown:", reason, s.episodeId);
+  if (s.reconnectTimer !== null) {
+    clearTimeout(s.reconnectTimer);
+    s.reconnectTimer = null;
+  }
   try {
     s.port?.disconnect();
   } catch {
@@ -165,6 +161,46 @@ function teardownEpisode(reason: string): void {
   stopStallWatchdog(s);
   hideStatus();
   state = null;
+}
+
+function connectPort(s: EpisodeState): void {
+  if (s.destroyed || state !== s) return;
+  try {
+    const port = chrome.runtime.connect({ name: PORT_NAME });
+    s.port = port;
+    port.onMessage.addListener(onPortEvent);
+    port.onDisconnect.addListener(() => {
+      console.log(TAG, "port disconnected");
+      if (state !== s || s.destroyed) return;
+      s.port = null;
+      if (s.reconnectTimer !== null) return;
+      s.reconnectTimer = setTimeout(() => {
+        s.reconnectTimer = null;
+        connectPort(s);
+      }, 500);
+    });
+    sendForState(s, {
+      type: "episode-active",
+      episodeId: s.episodeId,
+      url: location.href,
+    });
+    if (s.pendingTranslation) {
+      sendForState(s, {
+        type: "request-translate",
+        episodeId: s.episodeId,
+        playhead: s.pendingPlayhead,
+      });
+    }
+  } catch (err) {
+    console.warn(TAG, "port connect failed", err);
+    s.port = null;
+    if (state === s && !s.destroyed && s.reconnectTimer === null) {
+      s.reconnectTimer = setTimeout(() => {
+        s.reconnectTimer = null;
+        connectPort(s);
+      }, 500);
+    }
+  }
 }
 
 function startStallWatchdog(s: EpisodeState): void {
@@ -206,6 +242,8 @@ function applySelection(s: EpisodeState, mode: SubMode): void {
 
   if (mode === "english") {
     if (!hasEnglishCues(s.track)) {
+      s.pendingTranslation = true;
+      s.pendingPlayhead = s.video.currentTime;
       console.log(TAG, "requesting translation for English mode", {
         episodeId: s.episodeId,
         playhead: s.video.currentTime,
@@ -221,10 +259,12 @@ function applySelection(s: EpisodeState, mode: SubMode): void {
         playhead: s.video.currentTime,
       });
     } else {
+      s.pendingTranslation = false;
       console.log(TAG, "English cues already present; re-enabling guard");
       s.guard.enable();
     }
   } else {
+    s.pendingTranslation = false;
     s.guard.disable();
     sendForState(s, { type: "cancel" });
     stopStallWatchdog(s);
@@ -274,11 +314,13 @@ function onPortEvent(event: PortEvent): void {
       break;
     case "done":
       stopStallWatchdog(s);
+      s.pendingTranslation = false;
       s.guard.stop();
       showStatus("English subtitles ready", { hideAfterMs: 2500 });
       break;
     case "error":
       stopStallWatchdog(s);
+      s.pendingTranslation = false;
       s.guard.disable();
       showStatus(event.message, { hideAfterMs: 8000 });
       break;
