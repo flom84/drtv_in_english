@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { extractEpisodeId } from "../src/shared/messaging.ts";
+import {
+  extractEpisodeId,
+  isCurrentEpisodeUrl,
+} from "../src/shared/messaging.ts";
 
 test("extractEpisodeId supports DR on-demand URLs", () => {
   assert.equal(
@@ -24,4 +27,21 @@ test("extractEpisodeId rejects live, external, and malformed URLs", () => {
     null,
   );
   assert.equal(extractEpisodeId("not a url"), null);
+});
+
+test("isCurrentEpisodeUrl rejects stale episode URLs", () => {
+  assert.equal(
+    isCurrentEpisodeUrl(
+      "https://www.dr.dk/drtv/se/en-saga-i-flest-slag_12345",
+      "12345",
+    ),
+    true,
+  );
+  assert.equal(
+    isCurrentEpisodeUrl(
+      "https://www.dr.dk/drtv/se/en-saga-i-flest-slag_12345",
+      "67890",
+    ),
+    false,
+  );
 });

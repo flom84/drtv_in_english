@@ -7,7 +7,10 @@
 //   5. follows DRTV's SPA navigation so each episode gets a fresh
 //      pipeline without a full page reload.
 
-import { extractEpisodeId } from "../shared/messaging.js";
+import {
+  extractEpisodeId,
+  isCurrentEpisodeUrl,
+} from "../shared/messaging.js";
 import {
   PORT_NAME,
   type PortEvent,
@@ -34,6 +37,7 @@ interface EpisodeState {
   destroyed: boolean;
   stallTimer: ReturnType<typeof setInterval> | null;
   lastProgressAt: number;
+  onSeek: (() => void) | null;
 }
 
 // If we reach this long without seeing the FIRST batch of cues, surface a
@@ -44,6 +48,7 @@ interface EpisodeState {
 const STALL_HINT_MS = 60_000;
 
 let state: EpisodeState | null = null;
+let navigationEpoch = 0;
 let statusEl: HTMLElement | null = null;
 let statusTextEl: HTMLElement | null = null;
 const NOOP_MENU: MenuController = {
@@ -57,13 +62,20 @@ const NOOP_MENU: MenuController = {
 
 async function bootEpisode(episodeId: string): Promise<void> {
   console.log(TAG, "bootEpisode start", { episodeId, href: location.href });
+  const bootEpoch = navigationEpoch;
   const video = await waitForVideo();
   if (!video) {
     console.warn(TAG, "no <video> appeared in time");
     return;
   }
   console.log(TAG, "video found for episode", { episodeId, tagName: video.tagName, readyState: video.readyState });
-  // Bail if we got torn down while waiting (user nav'd away mid-mount).
+  // Bail if navigation or teardown happened while waiting for the player.
+  if (
+    bootEpoch !== navigationEpoch ||
+    !isCurrentEpisodeUrl(location.href, episodeId)
+  ) {
+    return;
+  }
   if (state && state.episodeId !== episodeId) return;
 
   const track = new TrackManager(video);
@@ -75,14 +87,6 @@ async function bootEpisode(episodeId: string): Promise<void> {
   attachStatusOverlay(video);
 
   let lastSent = -1;
-  const onSeek = () => {
-    const t = Math.floor(video.currentTime);
-    if (t === lastSent) return;
-    lastSent = t;
-    sendForState(s, { type: "seek", time: video.currentTime });
-  };
-  video.addEventListener("seeking", onSeek);
-
   const port = chrome.runtime.connect({ name: PORT_NAME });
   port.onMessage.addListener(onPortEvent);
   const menuAbort = new AbortController();
@@ -99,8 +103,16 @@ async function bootEpisode(episodeId: string): Promise<void> {
     destroyed: false,
     stallTimer: null,
     lastProgressAt: 0,
+    onSeek: null,
   };
   state = s;
+  s.onSeek = () => {
+    const t = Math.floor(video.currentTime);
+    if (t === lastSent) return;
+    lastSent = t;
+    sendForState(s, { type: "seek", time: video.currentTime });
+  };
+  video.addEventListener("seeking", s.onSeek);
 
   port.onDisconnect.addListener(() => {
     console.log(TAG, "port disconnected");
@@ -148,6 +160,7 @@ function teardownEpisode(reason: string): void {
   s.menuAbort.abort();
   s.guard.destroy();
   s.track.clear();
+  if (s.onSeek) s.video.removeEventListener("seeking", s.onSeek);
   s.menu.destroy();
   stopStallWatchdog(s);
   hideStatus();
@@ -371,6 +384,7 @@ function watchUrl(): void {
     lastUrl = location.href;
     const nextId = extractEpisodeId(location.href);
     const currentId = state?.episodeId ?? null;
+    navigationEpoch++;
     if (isLiveChannelPage(location.href)) {
       teardownEpisode("live-channel");
       showLivePageMessage();

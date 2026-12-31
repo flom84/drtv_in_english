@@ -21,3 +21,7 @@ export function extractEpisodeId(url: string): string | null {
     return null;
   }
 }
+
+export function isCurrentEpisodeUrl(url: string, episodeId: string): boolean {
+  return extractEpisodeId(url) === episodeId;
+}
