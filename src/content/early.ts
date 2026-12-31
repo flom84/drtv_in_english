@@ -17,20 +17,34 @@ import { isVttUrlMessage } from "../shared/messaging.js";
 
 (() => {
   const TAG = "[drtv-en/early]";
+  let bridgeStopped = false;
 
-  window.addEventListener("message", (e: MessageEvent) => {
+  const stopBridge = (error: unknown): void => {
+    if (bridgeStopped) return;
+    bridgeStopped = true;
+    window.removeEventListener("message", onPageMessage);
+    console.warn(TAG, "runtime messaging unavailable; stopping bridge", error);
+  };
+
+  const onPageMessage = (e: MessageEvent): void => {
+    if (bridgeStopped) return;
     if (e.source !== window) return;
     if (!isVttUrlMessage(e.data)) return;
-    chrome.runtime
-      .sendMessage({
-        source: "drtv-en",
-        type: "vtt-url",
-        url: e.data.url,
-      })
-      .catch(() => {
-        // Background may be asleep at document_start; the next call wakes it.
-      });
-  });
+    try {
+      chrome.runtime
+        .sendMessage({
+          source: "drtv-en",
+          type: "vtt-url",
+          url: e.data.url,
+        })
+        .catch(() => {
+          // Background may be asleep at document_start; the next call wakes it.
+        });
+    } catch (error) {
+      stopBridge(error);
+    }
+  };
 
+  window.addEventListener("message", onPageMessage);
   console.log(TAG, "page-world bridge installed");
 })();
