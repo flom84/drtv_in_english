@@ -136,7 +136,7 @@ test("buildBatches sends markup placeholders instead of raw cue tags", () => {
 
 test("translateWithLLM streams successful LibreTranslate cues", async () => {
   const values = new Map<string, unknown>();
-  const encodedCue = encodeVttText("<i>One</i>\nTwo", 0);
+  const encodedCue = encodeVttText("<i>One</i>\nTwo", 0, "html");
   globals.chrome = {
     storage: {
       local: {
@@ -153,8 +153,12 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
     },
   };
   globalThis.fetch = (async (_input, init) => {
-    const body = JSON.parse(String(init?.body ?? "{}")) as { q: unknown };
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      q: unknown;
+      format: string;
+    };
     assert.deepEqual(body.q, [encodedCue.text, "Two"]);
+    assert.equal(body.format, "html");
     return new Response(
       JSON.stringify({
         translatedText: [

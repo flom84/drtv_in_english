@@ -11,6 +11,15 @@ test("WebVTT markup and line breaks survive translation placeholders", () => {
   assert.equal(restoreVttText(encoded.text, encoded), source);
 });
 
+test("HTML-mode placeholders preserve WebVTT markup through HTML translation", () => {
+  const source = "<i>Hello</i>\nWorld";
+  const encoded = encodeVttText(source, 7, "html");
+  const translated = encoded.text.replace("Hello", "Hej").replace("World", "Verden");
+
+  assert.match(encoded.text, /<span class="__DRTV_VTT_7_/);
+  assert.equal(restoreVttText(translated, encoded), "<i>Hej</i>\nVerden");
+});
+
 test("WebVTT restoration rejects missing, duplicated, or reordered placeholders", () => {
   const encoded = encodeVttText("<b>Hello</b>", 0);
   const [openingMarker, closingMarker] = encoded.replacements.map(

@@ -7,9 +7,9 @@
 // Each batch translates `batchSize` cues with `contextWindow` cues of
 // surround for ASR/idiom context. A pool of up to `maxParallel`
 // batches run concurrently; each is yielded back through `onBatch` in
-// completion order so the content script can stream cues. A failed
-// batch falls back to original text (same as the Python backend),
-// so one bad batch never kills the whole run.
+// completion order so the content script can stream cues. Failed
+// batches are retried and reported incomplete; source text is never
+// emitted as though it had been translated.
 
 import type { Cue } from "../shared/types.js";
 import type { ProviderConfig } from "../shared/storage.js";
@@ -277,7 +277,7 @@ export function buildLibreTranslateBatches(
   const encoder = new TextEncoder();
 
   for (let i = 0; i < cues.length; i++) {
-    const cueText = encodeVttText(cues[i]!.vttText ?? cues[i]!.text, i).text;
+    const cueText = encodeVttText(cues[i]!.vttText ?? cues[i]!.text, i, "html").text;
     const cueBytes = encoder.encode(cueText).length;
     if (
       targetIndices.length > 0 &&
@@ -362,7 +362,11 @@ async function runBatch(
     throw new Error(`translation response missing cue ids: ${missing.join(", ")}`);
   }
   for (const index of targetIndices) {
-    const encoded = encodeVttText(cues[index]!.vttText ?? cues[index]!.text, index);
+    const encoded = encodeVttText(
+      cues[index]!.vttText ?? cues[index]!.text,
+      index,
+      cfg.provider === "libretranslate" ? "html" : "text"
+    );
     const translated = translations.get(index)!;
     const restored = restoreVttText(translated, encoded);
     if (restored === null) {
@@ -410,7 +414,7 @@ export async function callLibreTranslate(
   try {
     const texts = targetIndices.map((idx) => {
       const cue = cues[idx]!;
-      return encodeVttText(cue.vttText ?? cue.text, idx).text;
+      return encodeVttText(cue.vttText ?? cue.text, idx, "html").text;
     });
     const response = await fetch(cfg.endpoint, {
       method: "POST",
@@ -420,7 +424,7 @@ export async function callLibreTranslate(
         q: texts.length === 1 ? texts[0]! : texts,
         source: "da",
         target: "en",
-        format: "text",
+        format: "html",
         ...(cfg.apiKey ? { api_key: cfg.apiKey } : {}),
       }),
     });

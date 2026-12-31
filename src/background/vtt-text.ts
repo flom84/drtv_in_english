@@ -1,17 +1,22 @@
 export interface EncodedVttText {
   text: string;
-  replacements: Array<{ marker: string; source: string }>;
+  replacements: Array<{ marker: string; placeholder: string; source: string }>;
 }
 
-export function encodeVttText(text: string, cueIndex: number): EncodedVttText {
+export function encodeVttText(
+  text: string,
+  cueIndex: number,
+  format: "text" | "html" = "text"
+): EncodedVttText {
   let prefix = `__DRTV_VTT_${cueIndex}`;
   while (text.includes(prefix)) prefix += "_";
 
   const replacements: EncodedVttText["replacements"] = [];
   const encoded = text.replace(/<[^>\n]+>|\n/g, (source) => {
     const marker = `${prefix}_${replacements.length}__`;
-    replacements.push({ marker, source });
-    return marker;
+    const placeholder = format === "html" ? `<span class="${marker}"></span>` : marker;
+    replacements.push({ marker, placeholder, source });
+    return placeholder;
   });
   return { text: encoded, replacements };
 }
@@ -34,10 +39,11 @@ export function restoreVttText(
   }
 
   let restored = translated;
-  for (const { marker, source } of encoded.replacements) {
-    const first = restored.indexOf(marker);
+  for (const { placeholder, source } of encoded.replacements) {
+    const first = restored.indexOf(placeholder);
+    if (first < 0) return null;
     restored =
-      restored.slice(0, first) + source + restored.slice(first + marker.length);
+      restored.slice(0, first) + source + restored.slice(first + placeholder.length);
   }
   return restored;
 }
