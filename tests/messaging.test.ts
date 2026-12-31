@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   extractEpisodeId,
   isCurrentEpisodeUrl,
+  isFetchUrlMessage,
   isVttUrlMessage,
 } from "../src/shared/messaging.ts";
+import { isPortMessage } from "../src/shared/types.ts";
 
 test("extractEpisodeId supports DR on-demand URLs", () => {
   assert.equal(
@@ -65,4 +67,24 @@ test("isVttUrlMessage validates page-world message shape", () => {
     false,
   );
   assert.equal(isVttUrlMessage(null), false);
+});
+
+test("isFetchUrlMessage validates subtitle fetch requests", () => {
+  assert.equal(isFetchUrlMessage({ type: "fetch-url", url: "https://dr.dk/a.vtt" }), true);
+  assert.equal(isFetchUrlMessage({ type: "fetch-url", url: 12 }), false);
+  assert.equal(isFetchUrlMessage([]), false);
+});
+
+test("isPortMessage validates discriminated port message payloads", () => {
+  assert.equal(
+    isPortMessage({
+      type: "request-translate",
+      episodeId: "123",
+      playhead: 3.5,
+    }),
+    true,
+  );
+  assert.equal(isPortMessage({ type: "seek", time: Number.NaN }), false);
+  assert.equal(isPortMessage({ type: "episode-active", episodeId: 2, url: "" }), false);
+  assert.equal(isPortMessage({ type: "other" }), false);
 });

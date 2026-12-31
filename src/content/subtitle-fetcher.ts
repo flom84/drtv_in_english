@@ -2,24 +2,18 @@
 // Listens for messages from the background service worker and uses
 // the page's fetch to retrieve subtitle data.
 
+import { isFetchUrlMessage } from "../shared/messaging.js";
+
 (() => {
   const TAG = "[drtv-en/fetcher]";
 
   // Listen for fetch requests from background
   chrome.runtime.onMessage.addListener(
     (msg: unknown, _sender, sendResponse) => {
-      if (
-        typeof msg !== "object" ||
-        msg === null ||
-        (msg as Record<string, unknown>).type !== "fetch-url" ||
-        typeof (msg as Record<string, unknown>).url !== "string"
-      ) {
-        return;
-      }
-      const request = msg as { type: "fetch-url"; url: string };
+      if (!isFetchUrlMessage(msg)) return;
 
       // Fetch in page context (inherits dr.dk origin, no CORS issue)
-      fetch(request.url)
+      fetch(msg.url)
         .then((res) => {
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);

@@ -2,7 +2,12 @@
 // Danish VTT on demand, parses it, and streams stub-translated cues
 // back to the content script through the connect-port.
 
-import { PORT_NAME, type PortEvent, type PortMessage } from "../shared/types.js";
+import {
+  isPortMessage,
+  PORT_NAME,
+  type PortEvent,
+} from "../shared/types.js";
+import { isVttUrlMessage } from "../shared/messaging.js";
 import {
   chooseBestPlaylist,
   clearVttForTab,
@@ -29,13 +34,12 @@ chrome.action?.onClicked.addListener(() => {
 // VTT URLs surfaced by the page-world sniffer injected from
 // content/early.ts. This is the primary source — webRequest is a
 // best-effort fallback.
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (!msg || typeof msg !== "object") return;
-  const m = msg as { type?: string; url?: string };
+chrome.runtime.onMessage.addListener((msg: unknown, sender) => {
+  if (!isVttUrlMessage(msg)) return;
   const tabId = sender.tab?.id;
-  if (m.type === "vtt-url" && m.url && tabId !== undefined) {
-    setVttUrlForTab(tabId, m.url);
-    console.log("[drtv-en/bg] captured VTT (page)", tabId, m.url);
+  if (tabId !== undefined) {
+    setVttUrlForTab(tabId, msg.url);
+    console.log("[drtv-en/bg] captured VTT (page)", tabId, msg.url);
   }
 });
 
@@ -66,7 +70,12 @@ chrome.runtime.onConnect.addListener((port) => {
     }
   };
 
-  port.onMessage.addListener((msg: PortMessage) => {
+  port.onMessage.addListener((rawMessage: unknown) => {
+    if (!isPortMessage(rawMessage)) {
+      console.warn("[drtv-en/bg] dropping invalid port message", tabId);
+      return;
+    }
+    const msg = rawMessage;
     console.log("[drtv-en/bg] port message", tabId, msg.type, msg);
     if (msg.type === "episode-active") {
       // Re-arm: a fresh episode means any pending job for this tab is

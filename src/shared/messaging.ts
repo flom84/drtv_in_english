@@ -37,3 +37,13 @@ export function isVttUrlMessage(
     typeof message.url === "string"
   );
 }
+
+export function isFetchUrlMessage(
+  value: unknown,
+): value is { type: "fetch-url"; url: string } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const message = value as Record<string, unknown>;
+  return message.type === "fetch-url" && typeof message.url === "string";
+}
