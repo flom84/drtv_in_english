@@ -48,6 +48,29 @@ test("loadProviderConfig merges defaults and normalizes numeric values", async (
   assert.equal(cfg.maxParallel, 20);
 });
 
+test("loadProviderConfig rejects malformed stored fields", async () => {
+  installStorageMock({
+    providerConfig: {
+      provider: "unknown-provider",
+      endpoint: 42,
+      apiKey: false,
+      model: { name: "wrong-type" },
+      batchSize: "many",
+      contextWindow: null,
+      maxParallel: Infinity,
+    },
+  });
+
+  const cfg = await loadProviderConfig();
+  assert.equal(cfg.provider, "alx");
+  assert.equal(cfg.endpoint, "https://inference.alexandra.dk/v1/chat/completions");
+  assert.equal(cfg.apiKey, "");
+  assert.equal(cfg.model, "qwen3.5-397b");
+  assert.equal(cfg.batchSize, 5);
+  assert.equal(cfg.contextWindow, 6);
+  assert.equal(cfg.maxParallel, 20);
+});
+
 test("provider config and endpoint-specific concurrency persist", async () => {
   const values = installStorageMock();
   const cfg: ProviderConfig = {

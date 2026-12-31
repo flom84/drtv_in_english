@@ -10,19 +10,26 @@ import {
   saveProviderConfig,
   type Provider,
   type ProviderConfig,
+  isProvider,
 } from "../shared/storage.js";
 import { clearCache, getCacheStats } from "../background/cache.js";
 
-function $(id: string): HTMLInputElement {
+function $input(id: string): HTMLInputElement {
   const el = document.getElementById(id);
-  if (!el) throw new Error(`missing #${id}`);
-  return el as HTMLInputElement;
+  if (!(el instanceof HTMLInputElement)) throw new Error(`missing or invalid #${id}`);
+  return el;
+}
+
+function $(id: string): HTMLInputElement {
+  return $input(id);
 }
 
 function $sel(id: string): HTMLSelectElement {
   const el = document.getElementById(id);
-  if (!el) throw new Error(`missing #${id}`);
-  return el as HTMLSelectElement;
+  if (!(el instanceof HTMLSelectElement)) {
+    throw new Error(`missing or invalid #${id}`);
+  }
+  return el;
 }
 
 function populateProviders(): void {
@@ -112,7 +119,9 @@ async function init(): Promise<void> {
   setModelField(cfg.provider);
 
   $sel("provider").addEventListener("change", () => {
-    const provider = $sel("provider").value as Provider;
+    const value = $sel("provider").value;
+    if (!isProvider(value)) return;
+    const provider = value;
     applyPreset(provider);
     setApiKeyLabel(provider);
     setModelField(provider);
@@ -121,7 +130,13 @@ async function init(): Promise<void> {
   document.getElementById("save")!.addEventListener("click", async () => {
     const status = document.getElementById("status")!;
     status.classList.remove("error");
-    const provider = $sel("provider").value as Provider;
+    const providerValue = $sel("provider").value;
+    if (!isProvider(providerValue)) {
+      status.classList.add("error");
+      status.textContent = "Select a valid provider.";
+      return;
+    }
+    const provider = providerValue;
     const endpoint = $("endpoint").value.trim();
     const model = $("model").value.trim();
     const apiKey = $("apiKey").value;

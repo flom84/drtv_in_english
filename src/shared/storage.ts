@@ -26,6 +26,13 @@ export interface ProviderPreset {
   model: string;
 }
 
+export function isProvider(value: unknown): value is Provider {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(PROVIDER_PRESETS, value)
+  );
+}
+
 export const PROVIDER_PRESETS: Record<Provider, ProviderPreset> = {
   anthropic: {
     label: "Anthropic",
@@ -74,27 +81,41 @@ const KEY = "providerConfig";
 
 export async function loadProviderConfig(): Promise<ProviderConfig> {
   const got = await chrome.storage.local.get(KEY);
-  const stored =
-    got[KEY] && typeof got[KEY] === "object"
-      ? (got[KEY] as Partial<ProviderConfig>)
-      : {};
-  const merged = { ...DEFAULTS, ...stored };
+  const stored = isRecord(got[KEY]) ? got[KEY] : {};
   return {
-    ...merged,
-    batchSize: clampInteger(merged.batchSize, 1, 100, DEFAULTS.batchSize),
+    provider: isProvider(stored.provider)
+      ? stored.provider
+      : DEFAULTS.provider,
+    endpoint:
+      typeof stored.endpoint === "string"
+        ? stored.endpoint
+        : DEFAULTS.endpoint,
+    apiKey:
+      typeof stored.apiKey === "string" ? stored.apiKey : DEFAULTS.apiKey,
+    model: typeof stored.model === "string" ? stored.model : DEFAULTS.model,
+    batchSize: clampInteger(
+      stored.batchSize,
+      1,
+      100,
+      DEFAULTS.batchSize,
+    ),
     contextWindow: clampInteger(
-      merged.contextWindow,
+      stored.contextWindow,
       0,
       100,
       DEFAULTS.contextWindow,
     ),
     maxParallel: clampInteger(
-      merged.maxParallel,
+      stored.maxParallel,
       1,
       50,
       DEFAULTS.maxParallel,
     ),
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function clampInteger(
@@ -122,7 +143,12 @@ export async function loadMaxParallel(
   const key = `maxParallel:${provider}:${model}:${endpoint}`;
   const got = await chrome.storage.local.get(key);
   const value = got[key];
-  return typeof value === "number" ? value : null;
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 1 &&
+    value <= 50
+    ? Math.trunc(value)
+    : null;
 }
 
 export async function saveMaxParallel(
