@@ -2,6 +2,25 @@ export interface Cue {
   start: number;
   end: number;
   text: string;
+  id?: string;
+  settings?: CueSettings;
+  vttText?: string;
+}
+
+export interface CueSettings {
+  vertical?: "rl" | "lr";
+  line?: {
+    value: number;
+    snapToLines: boolean;
+    align?: "start" | "center" | "end";
+  };
+  position?: {
+    value: number;
+    align?: "line-left" | "center" | "line-right";
+  };
+  size?: number;
+  align?: "start" | "center" | "end" | "left" | "right";
+  region?: string;
 }
 
 export type SubMode = "off" | "dansk" | "english";

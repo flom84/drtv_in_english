@@ -1,35 +1,218 @@
-// Normalize line endings before matching; otherwise CRLF can make one
-// cue's text capture consume multiple cues.
+import type { Cue, CueSettings } from "../shared/types.js";
 
-import type { Cue } from "../shared/types.js";
-
-const CUE = new RegExp(
-  String.raw`(\d{2}:\d{2}:\d{2}\.\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}\.\d{3})[^\n]*\n` +
-    String.raw`((?:.+\n?)+?)(?=\n\s*\n|\n[^\n]*-->|$)`,
-  "gm"
-);
-
+const TIMING_LINE = /^(\S+)[\t ]+-->[\t ]+(\S+)(?:[\t ]+(.*))?$/;
 const TAG = /<[^>]+>/g;
 
+interface ParsedTiming {
+  start: number;
+  end: number;
+  settings: CueSettings | undefined;
+}
+
 export function parseVtt(raw: string): Cue[] {
-  const text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const text = raw
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
   const out: Cue[] = [];
-  for (const m of text.matchAll(CUE)) {
-    const start = parseTs(m[1]!);
-    const end = parseTs(m[2]!);
-    const lines = (m[3] ?? "")
+
+  for (const block of text.split(/\n[ \t]*\n+/)) {
+    const lines = block.split("\n");
+    while (lines.at(-1) === "") lines.pop();
+    const firstLine = lines[0] ?? "";
+    if (
+      !firstLine ||
+      /^WEBVTT(?:[ \t]|$)/.test(firstLine) ||
+      /^(?:NOTE|STYLE|REGION)(?:[ \t]|$)/.test(firstLine)
+    ) {
+      continue;
+    }
+
+    let timingIndex = 0;
+    let id: string | undefined;
+    let timing = parseTimingLine(lines[timingIndex] ?? "");
+    if (!timing && lines.length > 1) {
+      id = firstLine;
+      timingIndex = 1;
+      timing = parseTimingLine(lines[timingIndex] ?? "");
+    }
+    if (!timing) continue;
+
+    const vttText = lines.slice(timingIndex + 1).join("\n");
+    const cleaned = vttText
       .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const cleaned = lines.join(" ").replace(TAG, "").trim();
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join(" ")
+      .replace(TAG, "")
+      .trim();
     if (!cleaned) continue;
-    out.push({ start, end, text: cleaned });
+
+    const cue: Cue = {
+      start: timing.start,
+      end: timing.end,
+      text: cleaned,
+      vttText,
+    };
+    if (id !== undefined) cue.id = id;
+    if (timing.settings) cue.settings = timing.settings;
+    out.push(cue);
   }
   return out;
 }
 
-function parseTs(s: string): number {
-  const [h, mi, rest] = s.split(":");
-  const [sec, ms] = (rest ?? "0.000").split(".");
-  return Number(h) * 3600 + Number(mi) * 60 + Number(sec) + Number(ms ?? "0") / 1000;
+function parseTimingLine(line: string): ParsedTiming | null {
+  const match = TIMING_LINE.exec(line);
+  if (!match) return null;
+
+  const start = parseTimestamp(match[1]!);
+  const end = parseTimestamp(match[2]!);
+  if (start === null || end === null || end <= start) return null;
+
+  return {
+    start,
+    end,
+    settings: parseCueSettings(match[3] ?? ""),
+  };
+}
+
+function parseTimestamp(value: string): number | null {
+  const short = /^(\d{2}):(\d{2})\.(\d{3})$/.exec(value);
+  if (short) {
+    const minutes = Number(short[1]);
+    const seconds = Number(short[2]);
+    if (minutes > 59 || seconds > 59) return null;
+    return minutes * 60 + seconds + Number(short[3]) / 1000;
+  }
+
+  const full = /^(\d{2,}):(\d{2}):(\d{2})\.(\d{3})$/.exec(value);
+  if (!full) return null;
+  const hours = Number(full[1]);
+  const minutes = Number(full[2]);
+  const seconds = Number(full[3]);
+  if (!Number.isSafeInteger(hours) || minutes > 59 || seconds > 59) return null;
+  return hours * 3600 + minutes * 60 + seconds + Number(full[4]) / 1000;
+}
+
+function parseCueSettings(value: string): CueSettings | undefined {
+  const settings: CueSettings = {};
+  const seen = new Set<string>();
+
+  for (const token of value.trim().split(/[ \t]+/)) {
+    if (!token) continue;
+    const colon = token.indexOf(":");
+    if (colon < 1) continue;
+    const name = token.slice(0, colon);
+    if (seen.has(name)) continue;
+    const setting = token.slice(colon + 1);
+    let valid = false;
+
+    switch (name) {
+      case "vertical":
+        if (setting === "rl" || setting === "lr") {
+          settings.vertical = setting;
+          valid = true;
+        }
+        break;
+      case "line": {
+        const [position, alignment, ...extra] = setting.split(",");
+        if (extra.length > 0) break;
+        const parsedLine = parseLinePosition(position ?? "");
+        const parsedAlignment = parseLineAlignment(alignment);
+        if (parsedLine && (!alignment || parsedAlignment)) {
+          settings.line = {
+            ...parsedLine,
+            ...(parsedAlignment ? { align: parsedAlignment } : {}),
+          };
+          valid = true;
+        }
+        break;
+      }
+      case "position": {
+        const [percentage, alignment, ...extra] = setting.split(",");
+        if (extra.length > 0) break;
+        const position = parsePercentage(percentage ?? "");
+        const positionAlignment = parsePositionAlignment(alignment);
+        if (position !== null && (!alignment || positionAlignment)) {
+          settings.position = {
+            value: position,
+            ...(positionAlignment ? { align: positionAlignment } : {}),
+          };
+          valid = true;
+        }
+        break;
+      }
+      case "size": {
+        const size = parsePercentage(setting);
+        if (size !== null) {
+          settings.size = size;
+          valid = true;
+        }
+        break;
+      }
+      case "align":
+        if (isCueAlignment(setting)) {
+          settings.align = setting;
+          valid = true;
+        }
+        break;
+      case "region":
+        if (setting) {
+          settings.region = setting;
+          valid = true;
+        }
+        break;
+    }
+
+    if (valid) seen.add(name);
+  }
+
+  return Object.keys(settings).length > 0 ? settings : undefined;
+}
+
+function parseLinePosition(
+  value: string
+): { value: number; snapToLines: boolean } | null {
+  const percentage = parsePercentage(value);
+  if (percentage !== null) return { value: percentage, snapToLines: false };
+  if (!/^-?\d+$/.test(value)) return null;
+  const line = Number(value);
+  return Number.isSafeInteger(line) ? { value: line, snapToLines: true } : null;
+}
+
+function parsePercentage(value: string): number | null {
+  const match = /^(?:\d+(?:\.\d+)?|\.\d+)%$/.exec(value);
+  if (!match) return null;
+  const percentage = Number(value.slice(0, -1));
+  return percentage >= 0 && percentage <= 100 ? percentage : null;
+}
+
+function parseLineAlignment(
+  value: string | undefined
+): "start" | "center" | "end" | undefined {
+  if (value === "start" || value === "center" || value === "end") {
+    return value;
+  }
+  return undefined;
+}
+
+function parsePositionAlignment(
+  value: string | undefined
+): "line-left" | "center" | "line-right" | undefined {
+  if (value === "line-left" || value === "center" || value === "line-right") {
+    return value;
+  }
+  return undefined;
+}
+
+function isCueAlignment(
+  value: string
+): value is "start" | "center" | "end" | "left" | "right" {
+  return (
+    value === "start" ||
+    value === "center" ||
+    value === "end" ||
+    value === "left" ||
+    value === "right"
+  );
 }
