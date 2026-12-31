@@ -64,7 +64,14 @@ npm run build      # one-shot: produces dist/chrome and dist/firefox
 npm run watch      # rebuild on save
 npm run package    # build, then zip each target into dist/ for store upload
 npm run typecheck  # tsc --noEmit
+npm run lint       # lint TypeScript source and tests
+npm run lint:fix   # apply automatic ESLint fixes
+npm run format     # format source, tests, and project configuration
+npm run format:check # verify formatting without changing files
 ```
+
+TypeScript 7 runs project typechecks; TypeScript 6 is installed as the
+`typescript` package for typescript-eslint compatibility.
 
 `npm run package` produces three zips in `dist/`:
 
@@ -106,23 +113,23 @@ zips.
 
 - Privacy policy hosted on GitHub Pages
 - Background service worker:
-    - Page-world `fetch`/`XMLHttpRequest` patch (`inject.ts` + `early.ts`) for both
-      browsers; `webRequest` listener as optional Firefox-only fallback when host
-      permissions are granted.
-    - VTT parser with CRLF → LF normalisation (`vtt-parser.ts`).
-    - Real LLM adapters for ALX (the default), Anthropic, OpenAI, Gemini, LibreTranslate
-      (including a local server), and any OpenAI-compatible endpoint.
-    - Per-tab port lifecycle with cancel-on-disconnect.
-    - IndexedDB cache keyed by `(episodeId, sourceVttHash)` so repeat views load
-      instantly.
+  - Page-world `fetch`/`XMLHttpRequest` patch (`inject.ts` + `early.ts`) for both
+    browsers; `webRequest` listener as optional Firefox-only fallback when host
+    permissions are granted.
+  - VTT parser with CRLF → LF normalisation (`vtt-parser.ts`).
+  - Real LLM adapters for ALX (the default), Anthropic, OpenAI, Gemini, LibreTranslate
+    (including a local server), and any OpenAI-compatible endpoint.
+  - Per-tab port lifecycle with cancel-on-disconnect.
+  - IndexedDB cache keyed by `(episodeId, sourceVttHash)` so repeat views load
+    instantly.
 - Content script:
-    - Three-way Off / Dansk / English menu integrated into DR's existing subtitle button
-      (falls back to a sibling "EN" pill if DR's menu can't be extended).
-    - Single English `TextTrack` per `<video>`, cleared on cancel.
-    - Status pill showing `Translating subtitles to English… N%`.
-    - SPA navigation handling between episodes within DRTV.
-    - Buffer guard that waits for cues to be translated before releasing them to the
-      player (`buffer-guard.ts`).
+  - Three-way Off / Dansk / English menu integrated into DR's existing subtitle button
+    (falls back to a sibling "EN" pill if DR's menu can't be extended).
+  - Single English `TextTrack` per `<video>`, cleared on cancel.
+  - Status pill showing `Translating subtitles to English… N%`.
+  - SPA navigation handling between episodes within DRTV.
+  - Buffer guard that waits for cues to be translated before releasing them to the
+    player (`buffer-guard.ts`).
 - Options page: provider, endpoint, model, API key persisted to `chrome.storage.local`.
   Cache-size readout and clear-cache button.
 

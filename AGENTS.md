@@ -51,6 +51,8 @@ icons/
 | Watch / rebuild on save  | `npm run watch`     |
 | Typecheck                | `npm run typecheck` |
 | Run tests                | `npm test`          |
+| Lint source and tests    | `npm run lint`      |
+| Check formatting         | `npm run format:check` |
 | Package for stores       | `npm run package`   |
 
 ## Working on changes
