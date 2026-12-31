@@ -73,6 +73,20 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(META_STORE)) {
         db.createObjectStore(META_STORE, { keyPath: "key" });
       }
+      const tx = req.transaction;
+      if (tx) {
+        const entriesReq = tx.objectStore(STORE).getAll();
+        entriesReq.onsuccess = () => {
+          for (const entry of entriesReq.result as CacheEntry[]) {
+            const metadata: CacheMetadata = {
+              key: entry.key,
+              bytes: new TextEncoder().encode(entry.cuesJson).length,
+              createdAt: entry.createdAt,
+            };
+            tx.objectStore(META_STORE).put(metadata);
+          }
+        };
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -168,15 +182,52 @@ export async function getCacheStats(): Promise<{
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(META_STORE, "readonly");
-      const req = tx.objectStore(META_STORE).getAll();
-      req.onsuccess = () => {
-        const all = (req.result ?? []) as CacheMetadata[];
-        let bytes = 0;
-        for (const e of all) bytes += e.bytes;
-        resolve({ entries: all.length, bytes });
+      const tx = db.transaction([STORE, META_STORE], "readwrite");
+      const entriesReq = tx.objectStore(STORE).getAll();
+      const metadataReq = tx.objectStore(META_STORE).getAll();
+      let stats: { entries: number; bytes: number } | null = null;
+      entriesReq.onsuccess = () => {
+        const entries = (entriesReq.result ?? []) as CacheEntry[];
+        const metadataByKey = new Map<string, CacheMetadata>();
+        stats = {
+          entries: entries.length,
+          bytes: entries.reduce(
+            (total, entry) =>
+              total + new TextEncoder().encode(entry.cuesJson).length,
+            0,
+          ),
+        };
+        const reconcile = () => {
+          const metadataEntries = metadataReq.result as
+            | CacheMetadata[]
+            | undefined;
+          for (const metadata of metadataEntries ?? []) {
+            metadataByKey.set(metadata.key, metadata);
+          }
+          for (const entry of entries) {
+            let metadata = metadataByKey.get(entry.key);
+            if (!metadata) {
+              metadata = {
+                key: entry.key,
+                bytes: new TextEncoder().encode(entry.cuesJson).length,
+                createdAt: entry.createdAt,
+              };
+              tx.objectStore(META_STORE).put(metadata);
+            }
+          }
+          for (const metadata of metadataByKey.values()) {
+            if (!entries.some((entry) => entry.key === metadata.key)) {
+              tx.objectStore(META_STORE).delete(metadata.key);
+            }
+          }
+        };
+        if (metadataReq.readyState === "done") reconcile();
+        else metadataReq.onsuccess = reconcile;
       };
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => {
+        resolve(stats ?? { entries: 0, bytes: 0 });
+      };
+      tx.onerror = () => reject(tx.error);
     });
   } finally {
     db.close();

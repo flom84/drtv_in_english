@@ -64,3 +64,32 @@ test("cache key separates providers and endpoints", async () => {
     null,
   );
 });
+
+test("cache stats backfill metadata for legacy entries", async () => {
+  await clearCache();
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("drtv-en-translations", 2);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("translations", "readwrite");
+    tx.objectStore("translations").put({
+      key: "legacy-key",
+      episodeId: "legacy",
+      sourceVttHash: "hash",
+      provider: "openai-compatible",
+      model: "model",
+      endpoint: "https://example.test",
+      cuesJson: JSON.stringify([{ start: 0, end: 1, text: "Hello" }]),
+      createdAt: Date.now(),
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+
+  const stats = await getCacheStats();
+  assert.equal(stats.entries, 1);
+  assert.ok(stats.bytes > 0);
+});
