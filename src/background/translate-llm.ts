@@ -1,6 +1,4 @@
-// Real LLM translator. Ports the prompt + batching strategy from
-// src/drtv_in_english/llm.py, but the API call goes through one of
-// three thin adapters depending on provider config:
+// LLM subtitle translator with provider-specific API adapters:
 //
 //   - Anthropic       → POST /v1/messages
 //   - OpenAI          → POST /v1/responses

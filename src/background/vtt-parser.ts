@@ -1,8 +1,5 @@
-// Port of src/drtv_in_english/vtt.py — see the CRLF lesson in
-// docs/extension-plan.md §"Lessons from prior iterations". Normalising
-// \r\n -> \n before the cue regex matches is load-bearing; without it
-// the greedy text capture swallows everything to EOF and you get a
-// single cue containing the whole transcript.
+// Normalize line endings before matching; otherwise CRLF can make one
+// cue's text capture consume multiple cues.
 
 import type { Cue } from "../shared/types.js";
 
