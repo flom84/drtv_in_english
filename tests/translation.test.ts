@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { afterEach, test } from "node:test";
 
 import {
   buildLibreTranslateBatches,
@@ -10,6 +10,18 @@ import {
 } from "../src/background/translate-llm.ts";
 import { isCueArray } from "../src/background/cache.ts";
 import type { Cue } from "../src/shared/types.ts";
+
+const originalChrome = (globalThis as any).chrome;
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  if (originalChrome === undefined) {
+    delete (globalThis as any).chrome;
+  } else {
+    (globalThis as any).chrome = originalChrome;
+  }
+  globalThis.fetch = originalFetch;
+});
 
 test("LibreTranslate batches respect cue-count and byte limits", () => {
   const cues: Cue[] = [

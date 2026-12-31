@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { afterEach, test } from "node:test";
 import { JSDOM } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>");
-(globalThis as any).window = dom.window;
-(globalThis as any).document = dom.window.document;
-(globalThis as any).HTMLVideoElement = dom.window.HTMLVideoElement;
+
+afterEach(() => {
+  dom.window.document.body.replaceChildren();
+});
 
 dom.window.HTMLMediaElement.prototype.play = async function () {
   Object.defineProperty(this, "paused", { value: false, configurable: true });

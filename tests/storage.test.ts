@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { afterEach, test } from "node:test";
 
 import {
   loadMaxParallel,
@@ -8,6 +8,16 @@ import {
   saveProviderConfig,
   type ProviderConfig,
 } from "../src/shared/storage.ts";
+
+const originalChrome = (globalThis as any).chrome;
+
+afterEach(() => {
+  if (originalChrome === undefined) {
+    delete (globalThis as any).chrome;
+  } else {
+    (globalThis as any).chrome = originalChrome;
+  }
+});
 
 function installStorageMock(initial: Record<string, unknown> = {}) {
   const values = new Map(Object.entries(initial));

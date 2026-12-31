@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { afterEach, test } from "node:test";
 
 import {
   callAnthropic,
@@ -9,6 +9,12 @@ import {
 } from "../src/background/translate-llm.ts";
 import type { ProviderConfig } from "../src/shared/storage.ts";
 import type { Cue } from "../src/shared/types.ts";
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 const base: ProviderConfig = {
   provider: "anthropic",

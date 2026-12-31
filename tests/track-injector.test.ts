@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 class FakeVTTCue {
   startTime: number;
@@ -15,8 +15,20 @@ class FakeVTTCue {
   }
 }
 
-(globalThis as unknown as { VTTCue: typeof FakeVTTCue }).VTTCue =
-  FakeVTTCue as unknown as typeof FakeVTTCue;
+const globals = globalThis as unknown as Record<string, unknown>;
+const originalVttCue = globals.VTTCue;
+
+beforeEach(() => {
+  globals.VTTCue = FakeVTTCue;
+});
+
+afterEach(() => {
+  if (originalVttCue === undefined) {
+    delete globals.VTTCue;
+  } else {
+    globals.VTTCue = originalVttCue;
+  }
+});
 
 test("English cues default to the top position", async () => {
   const cues: FakeVTTCue[] = [];
