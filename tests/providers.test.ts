@@ -30,18 +30,15 @@ test("Anthropic adapter sends its expected headers and extracts text", async () 
   let request: RequestInit | undefined;
   globalThis.fetch = (async (_url, init) => {
     request = init;
-    return new Response(
-      JSON.stringify({ content: [{ type: "text", text: "Hej" }] }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "Hej" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   }) as typeof fetch;
 
   const text = await callAnthropic(base, "Translate", new AbortController().signal);
   assert.equal(text, "Hej");
-  assert.equal(
-    (request?.headers as Record<string, string>)["x-api-key"],
-    "secret",
-  );
+  assert.equal((request?.headers as Record<string, string>)["x-api-key"], "secret");
 });
 
 test("OpenAI adapter supports output_text and output arrays", async () => {
@@ -53,9 +50,9 @@ test("OpenAI adapter supports output_text and output arrays", async () => {
     await callOpenAIResponses(
       { ...base, provider: "openai" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    "Hello",
+    "Hello"
   );
 
   globalThis.fetch = (async () =>
@@ -63,15 +60,15 @@ test("OpenAI adapter supports output_text and output arrays", async () => {
       JSON.stringify({
         output: [{ content: [{ type: "output_text", text: "Array result" }] }],
       }),
-      { status: 200 },
+      { status: 200 }
     )) as typeof fetch;
   assert.equal(
     await callOpenAIResponses(
       { ...base, provider: "openai" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    "Array result",
+    "Array result"
   );
 });
 
@@ -79,16 +76,16 @@ test("chat completions adapter extracts the first choice", async () => {
   globalThis.fetch = (async () =>
     new Response(
       JSON.stringify({ choices: [{ message: { content: '{"translations":{}}' } }] }),
-      { status: 200 },
+      { status: 200 }
     )) as typeof fetch;
 
   assert.equal(
     await callChatCompletions(
       { ...base, provider: "openai-compatible" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    '{"translations":{}}',
+    '{"translations":{}}'
   );
 });
 
@@ -99,7 +96,7 @@ test("provider adapters reject malformed JSON response shapes", async () => {
     })) as typeof fetch;
   assert.equal(
     await callAnthropic(base, "Translate", new AbortController().signal),
-    "",
+    ""
   );
 
   globalThis.fetch = (async () =>
@@ -110,9 +107,9 @@ test("provider adapters reject malformed JSON response shapes", async () => {
     await callOpenAIResponses(
       { ...base, provider: "openai" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    "",
+    ""
   );
 
   globalThis.fetch = (async () =>
@@ -123,9 +120,9 @@ test("provider adapters reject malformed JSON response shapes", async () => {
     await callChatCompletions(
       { ...base, provider: "openai-compatible" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    "",
+    ""
   );
 
   globalThis.fetch = (async () =>
@@ -137,9 +134,9 @@ test("provider adapters reject malformed JSON response shapes", async () => {
       { ...base, provider: "libretranslate" },
       [0],
       [{ start: 0, end: 1, text: "Hello" }],
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    /response was not a JSON object/,
+    /response was not a JSON object/
   );
 });
 
@@ -149,16 +146,15 @@ test("LibreTranslate adapter validates array responses", async () => {
     { start: 1, end: 2, text: "World" },
   ];
   globalThis.fetch = (async () =>
-    new Response(
-      JSON.stringify({ translatedText: ["Hej", "Verden"] }),
-      { status: 200 },
-    )) as typeof fetch;
+    new Response(JSON.stringify({ translatedText: ["Hej", "Verden"] }), {
+      status: 200,
+    })) as typeof fetch;
 
   const translations = await callLibreTranslate(
     { ...base, provider: "libretranslate" },
     [0, 1],
     cues,
-    new AbortController().signal,
+    new AbortController().signal
   );
   assert.equal(translations.get(0), "Hej");
   assert.equal(translations.get(1), "Verden");
@@ -172,9 +168,9 @@ test("LibreTranslate adapter validates array responses", async () => {
       { ...base, provider: "libretranslate" },
       [0, 1],
       cues,
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    /returned 1 cues for 2/,
+    /returned 1 cues for 2/
   );
 });
 
@@ -194,7 +190,7 @@ test("LibreTranslate falls back to scalar requests for incompatible arrays", asy
     const body = JSON.parse(String(init?.body)) as { q: string };
     return new Response(
       JSON.stringify({ translatedText: body.q === "Hello" ? "Hej" : "Verden" }),
-      { status: 200 },
+      { status: 200 }
     );
   }) as typeof fetch;
 
@@ -202,7 +198,7 @@ test("LibreTranslate falls back to scalar requests for incompatible arrays", asy
     { ...base, provider: "libretranslate" },
     [0, 1],
     cues,
-    new AbortController().signal,
+    new AbortController().signal
   );
 
   assert.equal(requestCount, 3);
@@ -217,31 +213,31 @@ test("provider adapters expose HTTP status and response body on failures", async
 
   await assert.rejects(
     callAnthropic(base, "Translate", new AbortController().signal),
-    /anthropic 503: provider unavailable/,
+    /anthropic 503: provider unavailable/
   );
   await assert.rejects(
     callOpenAIResponses(
       { ...base, provider: "openai" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    /openai 503: provider unavailable/,
+    /openai 503: provider unavailable/
   );
   await assert.rejects(
     callChatCompletions(
       { ...base, provider: "openai-compatible" },
       "Translate",
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    /chat-completions 503: provider unavailable/,
+    /chat-completions 503: provider unavailable/
   );
   await assert.rejects(
     callLibreTranslate(
       { ...base, provider: "libretranslate" },
       [0],
       [{ start: 0, end: 1, text: "Hello" }],
-      new AbortController().signal,
+      new AbortController().signal
     ),
-    /libretranslate 503: provider unavailable/,
+    /libretranslate 503: provider unavailable/
   );
 });

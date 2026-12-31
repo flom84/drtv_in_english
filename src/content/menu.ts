@@ -112,7 +112,7 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
           bypassNext = true;
           try {
             drButton.dispatchEvent(
-              new MouseEvent("click", { bubbles: true, cancelable: true }),
+              new MouseEvent("click", { bubbles: true, cancelable: true })
             );
           } finally {
             bypassNext = false;
@@ -192,7 +192,9 @@ function findSubtitleButton(): HTMLElement | null {
     if (el.hasAttribute(MARK)) continue;
     const aria = (el.getAttribute("aria-label") || "").toLowerCase();
     const rawCls: unknown = el.className;
-    const cls = (typeof rawCls === "string" ? rawCls : String(rawCls ?? "")).toLowerCase();
+    const cls = (
+      typeof rawCls === "string" ? rawCls : String(rawCls ?? "")
+    ).toLowerCase();
     if (BUTTON_RE.test(`${aria} ${cls}`)) return el;
   }
   return null;
@@ -220,10 +222,7 @@ function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
     const item = document.createElement("button");
     item.type = "button";
     item.textContent = label;
-    item.setAttribute(
-      "aria-checked",
-      String(key === options.currentSelection),
-    );
+    item.setAttribute("aria-checked", String(key === options.currentSelection));
     item.addEventListener("click", (e) => {
       e.stopPropagation();
       options.onPick(key);
@@ -269,10 +268,7 @@ function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
   }, 0);
 }
 
-function insertPill(
-  reference: HTMLElement,
-  options: FallbackPillOptions,
-): HTMLElement {
+function insertPill(reference: HTMLElement, options: FallbackPillOptions): HTMLElement {
   const pill = document.createElement("button");
   pill.setAttribute(MARK, "pill");
   pill.textContent = "EN";

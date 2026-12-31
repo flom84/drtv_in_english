@@ -29,8 +29,7 @@ export function isPortMessage(value: unknown): value is PortMessage {
       return (
         typeof value.episodeId === "string" &&
         (value.playhead === undefined ||
-          (typeof value.playhead === "number" &&
-            Number.isFinite(value.playhead)))
+          (typeof value.playhead === "number" && Number.isFinite(value.playhead)))
       );
     case "seek":
       return typeof value.time === "number" && Number.isFinite(value.time);
@@ -42,11 +41,7 @@ export function isPortMessage(value: unknown): value is PortMessage {
 }
 
 export type TranslationState =
-  | "idle"
-  | "waiting-for-vtt"
-  | "fetching-vtt"
-  | "parsing"
-  | "translating";
+  "idle" | "waiting-for-vtt" | "fetching-vtt" | "parsing" | "translating";
 
 export const PORT_NAME = "drtv-en";
 

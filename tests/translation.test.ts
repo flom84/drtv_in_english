@@ -11,14 +11,15 @@ import {
 import { isCueArray } from "../src/background/cache.ts";
 import type { Cue } from "../src/shared/types.ts";
 
-const originalChrome = (globalThis as any).chrome;
+const globals = globalThis as unknown as Record<string, unknown>;
+const originalChrome = globals.chrome;
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
   if (originalChrome === undefined) {
-    delete (globalThis as any).chrome;
+    delete globals.chrome;
   } else {
-    (globalThis as any).chrome = originalChrome;
+    globals.chrome = originalChrome;
   }
   globalThis.fetch = originalFetch;
 });
@@ -38,7 +39,7 @@ test("LibreTranslate batches respect cue-count and byte limits", () => {
 test("parseTranslations accepts only requested integer cue ids", () => {
   const parsed = parseTranslations(
     'prefix {"translations":{"2":"Two","99":"Ignored","bad":"Ignored"}} suffix',
-    [2, 3],
+    [2, 3]
   );
 
   assert.equal(parsed.get(2), "Two");
@@ -47,43 +48,37 @@ test("parseTranslations accepts only requested integer cue ids", () => {
 });
 
 test("isCueArray rejects malformed cache entries", () => {
-  assert.equal(
-    isCueArray([{ start: 0, end: 1.2, text: "Hello" }]),
-    true,
-  );
-  assert.equal(
-    isCueArray([{ start: 1, end: 0.5, text: "Bad timings" }]),
-    false,
-  );
+  assert.equal(isCueArray([{ start: 0, end: 1.2, text: "Hello" }]), true);
+  assert.equal(isCueArray([{ start: 1, end: 0.5, text: "Bad timings" }]), false);
   assert.equal(isCueArray([{ start: 0, end: 1, text: 42 }]), false);
 });
 
 test("parseTranslations rejects malformed JSON and empty values", () => {
   assert.equal(parseTranslations("not json", [0]).size, 0);
   assert.equal(
-    parseTranslations(
-      '{"translations":{"0":"  ","1":"Hello","2":123}}',
-      [0, 1, 2],
-    ).get(1),
-    "Hello",
+    parseTranslations('{"translations":{"0":"  ","1":"Hello","2":123}}', [0, 1, 2]).get(
+      1
+    ),
+    "Hello"
   );
 });
 
 test("parseTranslations extracts JSON from surrounding model prose", () => {
   const parsed = parseTranslations(
     'Here is the result:\n{"translations":{"4":"Hej","5":"Farvel"}}\nThanks',
-    [4, 5],
+    [4, 5]
   );
   assert.equal(parsed.get(4), "Hej");
   assert.equal(parsed.get(5), "Farvel");
 });
 
 test("LibreTranslate batches keep a single oversized cue intact", () => {
-  const cues: Cue[] = [
-    { start: 0, end: 1, text: "x".repeat(60_000) },
-  ];
+  const cues: Cue[] = [{ start: 0, end: 1, text: "x".repeat(60_000) }];
   const batches = buildLibreTranslateBatches(cues, 25, 48_000);
-  assert.deepEqual(batches.map((batch) => batch.targetIndices), [[0]]);
+  assert.deepEqual(
+    batches.map((batch) => batch.targetIndices),
+    [[0]]
+  );
 });
 
 test("buildBatches limits targets and includes context window", () => {
@@ -103,7 +98,7 @@ test("buildBatches limits targets and includes context window", () => {
 
 test("translateWithLLM streams successful LibreTranslate cues", async () => {
   const values = new Map<string, unknown>();
-  (globalThis as any).chrome = {
+  globals.chrome = {
     storage: {
       local: {
         get: async (key: string) => {
@@ -138,7 +133,7 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
       contextWindow: 0,
       maxParallel: 1,
     },
-    { onBatch: (batch) => emitted.push(batch) },
+    { onBatch: (batch) => emitted.push(batch) }
   );
 
   assert.deepEqual(result, { total: 2, complete: true });
@@ -149,7 +144,7 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
 });
 
 test("translateWithLLM marks missing or failed batches incomplete", async () => {
-  (globalThis as any).chrome = {
+  globals.chrome = {
     storage: {
       local: {
         get: async () => ({}),
@@ -162,7 +157,7 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
       JSON.stringify({
         choices: [{ message: { content: '{"translations":{"0":"Translated"}}' } }],
       }),
-      { status: 200 },
+      { status: 200 }
     )) as typeof fetch;
 
   const emitted: Cue[][] = [];
@@ -180,19 +175,19 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
       contextWindow: 0,
       maxParallel: 1,
     },
-    { onBatch: (batch) => emitted.push(batch) },
+    { onBatch: (batch) => emitted.push(batch) }
   );
 
   assert.equal(result.complete, false);
   assert.equal(result.total, 2);
   assert.deepEqual(
     emitted.flat().map((cue) => cue.text),
-    ["One", "Two"],
+    ["One", "Two"]
   );
 });
 
 test("translateWithLLM retries a failed batch at lower concurrency", async () => {
-  (globalThis as any).chrome = {
+  globals.chrome = {
     storage: {
       local: {
         get: async () => ({}),
@@ -217,14 +212,14 @@ test("translateWithLLM retries a failed batch at lower concurrency", async () =>
         JSON.stringify({
           choices: [{ message: { content: '{"translations":{"0":"One EN"}}' } }],
         }),
-        { status: 200 },
+        { status: 200 }
       );
     }
     return new Response(
       JSON.stringify({
         choices: [{ message: { content: '{"translations":{"1":"Two EN"}}' } }],
       }),
-      { status: 200 },
+      { status: 200 }
     );
   }) as typeof fetch;
 
@@ -243,19 +238,19 @@ test("translateWithLLM retries a failed batch at lower concurrency", async () =>
       contextWindow: 0,
       maxParallel: 2,
     },
-    { onBatch: (batch) => emitted.push(batch) },
+    { onBatch: (batch) => emitted.push(batch) }
   );
 
   assert.equal(result.complete, true);
   assert.ok(calls >= 3);
   assert.deepEqual(
     emitted.flat().map((cue) => cue.text),
-    ["One EN", "Two EN"],
+    ["One EN", "Two EN"]
   );
 });
 
 test("translateWithLLM respects an already-aborted signal", async () => {
-  (globalThis as any).chrome = {
+  globals.chrome = {
     storage: {
       local: {
         get: async () => ({}),
@@ -282,7 +277,7 @@ test("translateWithLLM respects an already-aborted signal", async () => {
       onBatch: () => {
         emitted++;
       },
-    },
+    }
   );
 
   assert.deepEqual(result, { total: 0, complete: false });
@@ -296,7 +291,7 @@ test("withTimeout rejects after a short timeout and cleans up abort listeners", 
     new Promise<void>((_resolve, reject) => {
       timeout.signal.addEventListener("abort", () => reject(timeout.signal.reason));
     }),
-    /provider request timed out/,
+    /provider request timed out/
   );
   timeout.cancel();
 });

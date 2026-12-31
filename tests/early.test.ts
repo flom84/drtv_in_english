@@ -5,7 +5,8 @@ import { JSDOM } from "jsdom";
 test("early bridge preserves the VTT message source for the background", async () => {
   const dom = new JSDOM("<!doctype html><html><body></body></html>");
   const previousWindow = globalThis.window;
-  const previousChrome = (globalThis as any).chrome;
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const previousChrome = globals.chrome;
   const messages: unknown[] = [];
 
   Object.assign(globalThis, {
@@ -30,7 +31,7 @@ test("early bridge preserves the VTT message source for the background", async (
           type: "vtt-url",
           url: "https://cdn.dr.dk/subtitle.vtt",
         },
-      }),
+      })
     );
     await new Promise((resolve) => setImmediate(resolve));
 

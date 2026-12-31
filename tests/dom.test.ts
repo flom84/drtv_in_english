@@ -3,9 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 
 test("getRequiredElement returns only the expected DOM element type", async () => {
-  const dom = new JSDOM(
-    "<!doctype html><input id='key'><button id='save'></button>",
-  );
+  const dom = new JSDOM("<!doctype html><input id='key'><button id='save'></button>");
   const previousDocument = globalThis.document;
   const previousInput = globalThis.HTMLInputElement;
 
@@ -17,26 +15,23 @@ test("getRequiredElement returns only the expected DOM element type", async () =
     const { getRequiredElement } = await import("../src/shared/dom.ts");
     const input = getRequiredElement(
       "key",
-      (element): element is HTMLInputElement =>
-        element instanceof HTMLInputElement,
+      (element): element is HTMLInputElement => element instanceof HTMLInputElement
     );
     assert.equal(input.id, "key");
     assert.throws(
       () =>
         getRequiredElement(
           "save",
-          (element): element is HTMLInputElement =>
-            element instanceof HTMLInputElement,
+          (element): element is HTMLInputElement => element instanceof HTMLInputElement
         ),
-      /missing or invalid #save/,
+      /missing or invalid #save/
     );
     assert.throws(
       () =>
-        getRequiredElement(
-          "missing",
-          (element): element is HTMLElement => Boolean(element),
+        getRequiredElement("missing", (element): element is HTMLElement =>
+          Boolean(element)
         ),
-      /missing or invalid #missing/,
+      /missing or invalid #missing/
     );
   } finally {
     Object.assign(globalThis, {

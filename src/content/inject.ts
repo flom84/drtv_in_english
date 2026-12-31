@@ -22,7 +22,7 @@
     try {
       window.postMessage(
         { source: "drtv-en", type: "vtt-url", url },
-        window.location.origin,
+        window.location.origin
       );
     } catch (_err) {
       // Swallow — never break the page over telemetry.
@@ -60,11 +60,7 @@
     } catch (_err) {
       // ignore
     }
-    return (origOpen as (...a: unknown[]) => void).apply(this, [
-      method,
-      url,
-      ...rest,
-    ]);
+    return (origOpen as (...a: unknown[]) => void).apply(this, [method, url, ...rest]);
   } as typeof XMLHttpRequest.prototype.open;
 
   console.log("[drtv-en/inject] page-world VTT sniffer installed");

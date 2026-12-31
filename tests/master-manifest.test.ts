@@ -12,7 +12,7 @@ test("parseSubtitleTracks parses Danish and foreign tracks", () => {
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Danish"',
       '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="text",NAME="Dansk",DEFAULT=NO,AUTOSELECT=YES,FORCED=NO,LANGUAGE="da",URI="danish.m3u8"',
       '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="text",NAME="Fremmedsprogstekster",DEFAULT=YES,LANGUAGE="da",URI="foreign.m3u8"',
-    ].join("\n"),
+    ].join("\n")
   );
 
   assert.equal(tracks.length, 2);
@@ -44,13 +44,13 @@ test("pickDanishTrack falls back to non-default and handles no Danish", () => {
     pickDanishTrack([
       { uri: "one.m3u8", name: "One", language: "en", isDefault: true },
     ]),
-    undefined,
+    undefined
   );
   assert.equal(
     pickDanishTrack([
       { uri: "foreign.m3u8", name: "Foreign", language: "da", isDefault: true },
       { uri: "fallback.m3u8", name: "Fallback", language: "da", isDefault: false },
     ])?.uri,
-    "fallback.m3u8",
+    "fallback.m3u8"
   );
 });

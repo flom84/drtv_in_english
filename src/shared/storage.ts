@@ -3,12 +3,7 @@
 // /translate) to a default endpoint and model; both are user-editable.
 
 export type Provider =
-  | "anthropic"
-  | "openai"
-  | "gemini"
-  | "alx"
-  | "libretranslate"
-  | "openai-compatible";
+  "anthropic" | "openai" | "gemini" | "alx" | "libretranslate" | "openai-compatible";
 
 export interface ProviderConfig {
   provider: Provider;
@@ -83,34 +78,13 @@ export async function loadProviderConfig(): Promise<ProviderConfig> {
   const got = await chrome.storage.local.get(KEY);
   const stored = isRecord(got[KEY]) ? got[KEY] : {};
   return {
-    provider: isProvider(stored.provider)
-      ? stored.provider
-      : DEFAULTS.provider,
-    endpoint:
-      typeof stored.endpoint === "string"
-        ? stored.endpoint
-        : DEFAULTS.endpoint,
-    apiKey:
-      typeof stored.apiKey === "string" ? stored.apiKey : DEFAULTS.apiKey,
+    provider: isProvider(stored.provider) ? stored.provider : DEFAULTS.provider,
+    endpoint: typeof stored.endpoint === "string" ? stored.endpoint : DEFAULTS.endpoint,
+    apiKey: typeof stored.apiKey === "string" ? stored.apiKey : DEFAULTS.apiKey,
     model: typeof stored.model === "string" ? stored.model : DEFAULTS.model,
-    batchSize: clampInteger(
-      stored.batchSize,
-      1,
-      100,
-      DEFAULTS.batchSize,
-    ),
-    contextWindow: clampInteger(
-      stored.contextWindow,
-      0,
-      100,
-      DEFAULTS.contextWindow,
-    ),
-    maxParallel: clampInteger(
-      stored.maxParallel,
-      1,
-      50,
-      DEFAULTS.maxParallel,
-    ),
+    batchSize: clampInteger(stored.batchSize, 1, 100, DEFAULTS.batchSize),
+    contextWindow: clampInteger(stored.contextWindow, 0, 100, DEFAULTS.contextWindow),
+    maxParallel: clampInteger(stored.maxParallel, 1, 50, DEFAULTS.maxParallel),
   };
 }
 
@@ -122,7 +96,7 @@ function clampInteger(
   value: unknown,
   minimum: number,
   maximum: number,
-  fallback: number,
+  fallback: number
 ): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(maximum, Math.max(minimum, Math.trunc(value)))
@@ -138,7 +112,7 @@ export async function saveProviderConfig(cfg: ProviderConfig): Promise<void> {
 export async function loadMaxParallel(
   provider: string,
   model: string,
-  endpoint: string,
+  endpoint: string
 ): Promise<number | null> {
   const key = `maxParallel:${provider}:${model}:${endpoint}`;
   const got = await chrome.storage.local.get(key);
@@ -155,7 +129,7 @@ export async function saveMaxParallel(
   provider: string,
   model: string,
   endpoint: string,
-  value: number,
+  value: number
 ): Promise<void> {
   const key = `maxParallel:${provider}:${model}:${endpoint}`;
   await chrome.storage.local.set({ [key]: value });

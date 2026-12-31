@@ -60,17 +60,15 @@ export function setVttUrlForTab(tabId: number, url: string): void {
 export function deriveMasterUrl(subs: TabSubs): string | undefined {
   if (subs.masterUrl) return subs.masterUrl;
   const sample =
-    subs.playlists.values().next().value ??
-    subs.segments.values().next().value;
+    subs.playlists.values().next().value ?? subs.segments.values().next().value;
   if (!sample) return undefined;
   try {
     const url = new URL(sample);
-    const segmentOrPlaylist =
-      url.pathname.match(/\/([^/]+)$/)?.[1];
+    const segmentOrPlaylist = url.pathname.match(/\/([^/]+)$/)?.[1];
     if (!segmentOrPlaylist) return undefined;
     url.pathname = url.pathname.slice(
       0,
-      url.pathname.length - segmentOrPlaylist.length,
+      url.pathname.length - segmentOrPlaylist.length
     );
     url.search = "";
     url.hash = "";
@@ -143,7 +141,7 @@ export function installVttSniffer(): void {
       setVttUrlForTab(details.tabId, url);
       console.log("[drtv-en/bg] captured VTT (webRequest)", details.tabId, url);
     },
-    { urls: ["<all_urls>"] },
+    { urls: ["<all_urls>"] }
   );
 
   chrome.tabs.onRemoved.addListener((tabId) => {

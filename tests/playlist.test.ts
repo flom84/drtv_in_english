@@ -13,8 +13,5 @@ test("parseM3u8Segments extracts URI lines and ignores directives", () => {
     "../segment_1.vtt",
   ].join("\n");
 
-  assert.deepEqual(parseM3u8Segments(body), [
-    "segment_0.vtt",
-    "../segment_1.vtt",
-  ]);
+  assert.deepEqual(parseM3u8Segments(body), ["segment_0.vtt", "../segment_1.vtt"]);
 });

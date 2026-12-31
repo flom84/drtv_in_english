@@ -103,13 +103,11 @@ function openDb(): Promise<IDBDatabase> {
 
 function transactionAbortError(tx: IDBTransaction): Error {
   return new Error(
-    `IndexedDB transaction aborted: ${tx.error?.message ?? "unknown reason"}`,
+    `IndexedDB transaction aborted: ${tx.error?.message ?? "unknown reason"}`
   );
 }
 
-export async function getCachedCues(
-  identity: CacheIdentity,
-): Promise<Cue[] | null> {
+export async function getCachedCues(identity: CacheIdentity): Promise<Cue[] | null> {
   const db = await openDb();
   try {
     return await new Promise<Cue[] | null>((resolve, reject) => {
@@ -139,7 +137,7 @@ export async function getCachedCues(
 
 export async function putCachedCues(
   identity: CacheIdentity,
-  cues: Cue[],
+  cues: Cue[]
 ): Promise<void> {
   if (!isCueArray(cues)) {
     throw new TypeError("Cannot cache malformed cue array");
@@ -164,7 +162,7 @@ export async function putCachedCues(
       const cleanup = tx.objectStore(STORE).getAll();
       cleanup.onsuccess = () => {
         const entries = (cleanup.result as CacheEntry[]).sort(
-          (a, b) => b.createdAt - a.createdAt,
+          (a, b) => b.createdAt - a.createdAt
         );
         for (const oldEntry of entries.slice(MAX_CACHE_ENTRIES)) {
           tx.objectStore(STORE).delete(oldEntry.key);
@@ -197,15 +195,12 @@ export async function getCacheStats(): Promise<{
         stats = {
           entries: entries.length,
           bytes: entries.reduce(
-            (total, entry) =>
-              total + new TextEncoder().encode(entry.cuesJson).length,
-            0,
+            (total, entry) => total + new TextEncoder().encode(entry.cuesJson).length,
+            0
           ),
         };
         const reconcile = () => {
-          const metadataEntries = metadataReq.result as
-            | CacheMetadata[]
-            | undefined;
+          const metadataEntries = metadataReq.result as CacheMetadata[] | undefined;
           for (const metadata of metadataEntries ?? []) {
             metadataByKey.set(metadata.key, metadata);
           }

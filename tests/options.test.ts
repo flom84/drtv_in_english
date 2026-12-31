@@ -15,6 +15,7 @@ test("options page surfaces save and cache-clear failures", async () => {
       <button id="save"></button>
       <button id="clearCache"></button>
     </body></html>`);
+  const globals = globalThis as unknown as Record<string, unknown>;
   const previousGlobals = {
     window: globalThis.window,
     document: globalThis.document,
@@ -22,7 +23,7 @@ test("options page surfaces save and cache-clear failures", async () => {
     HTMLSelectElement: globalThis.HTMLSelectElement,
     HTMLButtonElement: globalThis.HTMLButtonElement,
     HTMLDivElement: globalThis.HTMLDivElement,
-    chrome: (globalThis as any).chrome,
+    chrome: globals.chrome,
   };
   const config = {
     provider: "openai",
@@ -66,9 +67,7 @@ test("options page surfaces save and cache-clear failures", async () => {
     assert.match(status?.textContent ?? "", /Unable to save settings/);
     assert.match(status?.textContent ?? "", /storage write denied/);
 
-    dom.window.document
-      .querySelector<HTMLButtonElement>("#clearCache")!
-      .click();
+    dom.window.document.querySelector<HTMLButtonElement>("#clearCache")!.click();
     await new Promise((resolve) => setImmediate(resolve));
     assert.match(status?.textContent ?? "", /Unable to clear cache/);
   } finally {

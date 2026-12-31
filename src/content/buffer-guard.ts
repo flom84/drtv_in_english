@@ -36,10 +36,7 @@ export class BufferGuard {
   private requiredRunwayS = RUNWAY_BASE_S;
   private lastResumeAt = 0;
 
-  constructor(
-    video: HTMLVideoElement,
-    onStatus: (msg: string | null) => void,
-  ) {
+  constructor(video: HTMLVideoElement, onStatus: (msg: string | null) => void) {
     this.video = video;
     this.onStatus = onStatus;
     video.addEventListener("timeupdate", this.check);
@@ -176,10 +173,7 @@ export class BufferGuard {
         this.lastResumeAt > 0 &&
         Date.now() - this.lastResumeAt < RUNWAY_STREAK_RESET_MS
       ) {
-        this.requiredRunwayS = Math.min(
-          RUNWAY_MAX_S,
-          this.requiredRunwayS * 2,
-        );
+        this.requiredRunwayS = Math.min(RUNWAY_MAX_S, this.requiredRunwayS * 2);
       } else {
         this.requiredRunwayS = RUNWAY_BASE_S;
       }

@@ -25,7 +25,5 @@ test("parseVtt skips empty cues and handles bare CR line endings", () => {
     "00:00:02.000 --> 00:00:03.000\r" +
     "Hej";
 
-  assert.deepEqual(parseVtt(vtt), [
-    { start: 2, end: 3, text: "Hej" },
-  ]);
+  assert.deepEqual(parseVtt(vtt), [{ start: 2, end: 3, text: "Hej" }]);
 });

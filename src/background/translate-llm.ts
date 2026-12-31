@@ -45,7 +45,7 @@ const LIBRE_TRANSLATE_MAX_REQUEST_BYTES = 48_000;
 
 export function withTimeout(
   signal: AbortSignal | undefined,
-  ms: number,
+  ms: number
 ): { signal: AbortSignal; cancel: () => void } {
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort(signal?.reason);
@@ -55,7 +55,7 @@ export function withTimeout(
   }
   const timer = setTimeout(
     () => ctrl.abort(new Error(`provider request timed out after ${ms}ms`)),
-    ms,
+    ms
   );
   return {
     signal: ctrl.signal,
@@ -69,21 +69,15 @@ export function withTimeout(
 export async function translateWithLLM(
   cues: Cue[],
   cfg: ProviderConfig,
-  opts: TranslateLLMOptions,
+  opts: TranslateLLMOptions
 ): Promise<{ total: number; complete: boolean }> {
   if (cues.length === 0) return { total: 0, complete: true };
 
   const batchSize =
-    cfg.provider === "libretranslate"
-      ? Math.max(cfg.batchSize, 25)
-      : cfg.batchSize;
+    cfg.provider === "libretranslate" ? Math.max(cfg.batchSize, 25) : cfg.batchSize;
   const batches =
     cfg.provider === "libretranslate"
-      ? buildLibreTranslateBatches(
-          cues,
-          batchSize,
-          LIBRE_TRANSLATE_MAX_REQUEST_BYTES,
-        )
+      ? buildLibreTranslateBatches(cues, batchSize, LIBRE_TRANSLATE_MAX_REQUEST_BYTES)
       : buildBatches(cues, batchSize, cfg.contextWindow);
   console.log("[drtv-en/bg] translation plan", {
     provider: cfg.provider,
@@ -97,14 +91,12 @@ export async function translateWithLLM(
   const persistedMaxParallel = await loadMaxParallel(
     cfg.provider,
     cfg.model,
-    cfg.endpoint,
+    cfg.endpoint
   );
   // A local LibreTranslate instance is commonly single-worker; concurrent
   // requests can queue behind one another and make playback appear stuck.
-  let currentConcurrency =
-    cfg.provider === "libretranslate"
-      ? 1
-      : (persistedMaxParallel ?? cfg.maxParallel);
+  const currentConcurrency =
+    cfg.provider === "libretranslate" ? 1 : (persistedMaxParallel ?? cfg.maxParallel);
 
   return runBatchPlan({
     cues,
@@ -130,7 +122,7 @@ interface BatchAttempt {
 }
 
 async function runBatchPlan(
-  context: TranslationContext & { currentConcurrency: number },
+  context: TranslationContext & { currentConcurrency: number }
 ): Promise<{ total: number; complete: boolean }> {
   let emitted = 0;
   let pendingBatchIndices = context.batches.map((_, index) => index);
@@ -139,7 +131,7 @@ async function runBatchPlan(
     const result = await attemptBatches(
       context,
       context.currentConcurrency,
-      pendingBatchIndices,
+      pendingBatchIndices
     );
     emitted += result.emitted;
     if (result.failedBatchIndices.length === 0) {
@@ -150,7 +142,7 @@ async function runBatchPlan(
       emitted += retry.emitted;
       for (const batchIndex of retry.failedBatchIndices) {
         const fallbackCues = context.batches[batchIndex]!.targetIndices.map(
-          (index) => context.cues[index]!,
+          (index) => context.cues[index]!
         );
         emitted += fallbackCues.length;
         context.opts.onBatch(fallbackCues);
@@ -158,19 +150,18 @@ async function runBatchPlan(
       return {
         total: emitted,
         complete:
-          retry.failedBatchIndices.length === 0 &&
-          !context.opts.signal?.aborted,
+          retry.failedBatchIndices.length === 0 && !context.opts.signal?.aborted,
       };
     }
     pendingBatchIndices = result.failedBatchIndices;
     context.currentConcurrency = Math.max(
       1,
-      Math.floor(context.currentConcurrency / 2),
+      Math.floor(context.currentConcurrency / 2)
     );
     console.log(
       "[drtv-en/bg] reducing concurrency to",
       context.currentConcurrency,
-      "due to failures",
+      "due to failures"
     );
   }
   return { total: emitted, complete: false };
@@ -179,7 +170,7 @@ async function runBatchPlan(
 async function attemptBatches(
   context: TranslationContext,
   concurrency: number,
-  batchIndices: number[],
+  batchIndices: number[]
 ): Promise<BatchAttempt> {
   const remaining = new Set(batchIndices);
   const failedBatchIndices = new Set<number>();
@@ -215,7 +206,7 @@ async function attemptBatches(
     "[drtv-en/bg] attempt concurrency",
     concurrency,
     "remaining batches",
-    remaining.size,
+    remaining.size
   );
   const workers = Array.from(
     { length: Math.min(concurrency, remaining.size) },
@@ -233,7 +224,7 @@ async function attemptBatches(
             userPrompt,
             targetIndices,
             context.cues,
-            context.opts.signal,
+            context.opts.signal
           );
         } catch (error) {
           console.warn("[drtv-en/bg] batch failed", targetIndices, error);
@@ -253,7 +244,7 @@ async function attemptBatches(
         emitted += translatedCues.length;
         context.opts.onBatch(translatedCues);
       }
-    },
+    }
   );
   await Promise.all(workers);
 
@@ -271,7 +262,7 @@ async function attemptBatches(
       context.cfg.provider,
       context.cfg.model,
       context.cfg.endpoint,
-      concurrency,
+      concurrency
     );
   }
   return { failedBatchIndices: [...failedBatchIndices], emitted };
@@ -285,7 +276,7 @@ interface Batch {
 export function buildLibreTranslateBatches(
   cues: Cue[],
   maxCueCount: number,
-  maxRequestBytes: number,
+  maxRequestBytes: number
 ): Batch[] {
   const out: Batch[] = [];
   let targetIndices: number[] = [];
@@ -296,8 +287,7 @@ export function buildLibreTranslateBatches(
     const cueBytes = encoder.encode(cues[i]!.text).length;
     if (
       targetIndices.length > 0 &&
-      (targetIndices.length >= maxCueCount ||
-        requestBytes + cueBytes > maxRequestBytes)
+      (targetIndices.length >= maxCueCount || requestBytes + cueBytes > maxRequestBytes)
     ) {
       out.push({ targetIndices, userPrompt: "" });
       targetIndices = [];
@@ -317,7 +307,7 @@ export function buildLibreTranslateBatches(
 export function buildBatches(
   cues: Cue[],
   batchSize: number,
-  contextWindow: number,
+  contextWindow: number
 ): Batch[] {
   const n = cues.length;
   const out: Batch[] = [];
@@ -356,7 +346,7 @@ async function runBatch(
   userPrompt: string,
   targetIndices: number[],
   cues: Cue[],
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | undefined
 ): Promise<Map<number, string>> {
   let translations: Map<number, string>;
   if (cfg.provider === "libretranslate") {
@@ -365,7 +355,12 @@ async function runBatch(
     const raw = await callProvider(cfg, userPrompt, signal);
     console.log("[drtv-en/bg] llm raw response (truncated):", raw?.slice(0, 500));
     translations = parseTranslations(raw, targetIndices);
-    console.log("[drtv-en/bg] llm parsed:", translations.size, "cues for target indices", targetIndices.join(", "));
+    console.log(
+      "[drtv-en/bg] llm parsed:",
+      translations.size,
+      "cues for target indices",
+      targetIndices.join(", ")
+    );
   }
   const missing = targetIndices.filter((idx) => !translations.get(idx)?.trim());
   if (missing.length > 0) {
@@ -377,12 +372,9 @@ async function runBatch(
 async function callProvider(
   cfg: ProviderConfig,
   userPrompt: string,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | undefined
 ): Promise<string> {
-  const { signal: boundedSignal, cancel } = withTimeout(
-    signal,
-    PROVIDER_TIMEOUT_MS,
-  );
+  const { signal: boundedSignal, cancel } = withTimeout(signal, PROVIDER_TIMEOUT_MS);
   try {
     switch (cfg.provider) {
       case "anthropic":
@@ -407,12 +399,9 @@ export async function callLibreTranslate(
   cfg: ProviderConfig,
   targetIndices: number[],
   cues: Cue[],
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | undefined
 ): Promise<Map<number, string>> {
-  const { signal: boundedSignal, cancel } = withTimeout(
-    signal,
-    PROVIDER_TIMEOUT_MS,
-  );
+  const { signal: boundedSignal, cancel } = withTimeout(signal, PROVIDER_TIMEOUT_MS);
 
   try {
     const texts = targetIndices.map((idx) => cues[idx]!.text);
@@ -432,27 +421,18 @@ export async function callLibreTranslate(
       const responseText = await response.text();
       if (
         targetIndices.length > 1 &&
-        (response.status === 400 ||
-          response.status === 404 ||
-          response.status === 422)
+        (response.status === 400 || response.status === 404 || response.status === 422)
       ) {
         const translated = new Map<number, string>();
         for (const index of targetIndices) {
-          const single = await callLibreTranslate(
-            cfg,
-            [index],
-            cues,
-            signal,
-          );
+          const single = await callLibreTranslate(cfg, [index], cues, signal);
           for (const [cueIndex, text] of single) {
             translated.set(cueIndex, text);
           }
         }
         return translated;
       }
-      throw new Error(
-        `libretranslate ${response.status}: ${responseText}`,
-      );
+      throw new Error(`libretranslate ${response.status}: ${responseText}`);
     }
 
     const data: unknown = await response.json();
@@ -471,12 +451,12 @@ export async function callLibreTranslate(
       : [data.translatedText];
     if (!translatedTexts.every((text) => typeof text === "string")) {
       throw new Error(
-        "libretranslate returned invalid translatedText; every cue must be a string",
+        "libretranslate returned invalid translatedText; every cue must be a string"
       );
     }
     if (translatedTexts.length !== targetIndices.length) {
       throw new Error(
-        `libretranslate returned ${translatedTexts.length} cues for ${targetIndices.length}`,
+        `libretranslate returned ${translatedTexts.length} cues for ${targetIndices.length}`
       );
     }
 
@@ -494,7 +474,7 @@ export async function callLibreTranslate(
 export async function callAnthropic(
   cfg: ProviderConfig,
   userPrompt: string,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | undefined
 ): Promise<string> {
   const body = {
     model: cfg.model,
@@ -518,19 +498,17 @@ export async function callAnthropic(
   const data: unknown = await res.json();
   if (!isRecord(data) || !Array.isArray(data.content)) return "";
   const textBlock = data.content.find(
-    (block) => isRecord(block) && block.type === "text",
+    (block) => isRecord(block) && block.type === "text"
   );
   const text =
-    isRecord(textBlock) && typeof textBlock.text === "string"
-      ? textBlock.text
-      : "";
+    isRecord(textBlock) && typeof textBlock.text === "string" ? textBlock.text : "";
   return text;
 }
 
 export async function callOpenAIResponses(
   cfg: ProviderConfig,
   userPrompt: string,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | undefined
 ): Promise<string> {
   const body = {
     model: cfg.model,
@@ -575,7 +553,7 @@ export async function callOpenAIResponses(
 export async function callChatCompletions(
   cfg: ProviderConfig,
   userPrompt: string,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | undefined
 ): Promise<string> {
   const body: Record<string, unknown> = {
     model: cfg.model,
@@ -610,7 +588,7 @@ export async function callChatCompletions(
 
 export function parseTranslations(
   raw: string,
-  targetIndices: number[],
+  targetIndices: number[]
 ): Map<number, string> {
   const out = new Map<number, string>();
   if (!raw) {
@@ -622,14 +600,16 @@ export function parseTranslations(
   try {
     parsed = JSON.parse(json);
   } catch {
-    console.log("[drtv-en/bg] parseTranslations: JSON parse failed, json=", json.slice(0, 200));
+    console.log(
+      "[drtv-en/bg] parseTranslations: JSON parse failed, json=",
+      json.slice(0, 200)
+    );
     return out;
   }
   if (!parsed || typeof parsed !== "object") return out;
   if (!isRecord(parsed)) return out;
   const obj = parsed;
-  const translations =
-    isRecord(obj.translations) ? obj.translations : obj;
+  const translations = isRecord(obj.translations) ? obj.translations : obj;
   const allow = new Set(targetIndices);
   for (const [key, value] of Object.entries(translations)) {
     const idx = Number(key);

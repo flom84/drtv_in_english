@@ -27,7 +27,7 @@ export function isCurrentEpisodeUrl(url: string, episodeId: string): boolean {
 }
 
 export function isVttUrlMessage(
-  value: unknown,
+  value: unknown
 ): value is { source: "drtv-en"; type: "vtt-url"; url: string } {
   if (typeof value !== "object" || value === null) return false;
   const message = value as Record<string, unknown>;
@@ -39,7 +39,7 @@ export function isVttUrlMessage(
 }
 
 export function isFetchUrlMessage(
-  value: unknown,
+  value: unknown
 ): value is { type: "fetch-url"; url: string } {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;

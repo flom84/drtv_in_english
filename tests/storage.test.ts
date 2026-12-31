@@ -9,19 +9,20 @@ import {
   type ProviderConfig,
 } from "../src/shared/storage.ts";
 
-const originalChrome = (globalThis as any).chrome;
+const globals = globalThis as unknown as Record<string, unknown>;
+const originalChrome = globals.chrome;
 
 afterEach(() => {
   if (originalChrome === undefined) {
-    delete (globalThis as any).chrome;
+    delete globals.chrome;
   } else {
-    (globalThis as any).chrome = originalChrome;
+    globals.chrome = originalChrome;
   }
 });
 
 function installStorageMock(initial: Record<string, unknown> = {}) {
   const values = new Map(Object.entries(initial));
-  (globalThis as any).chrome = {
+  globals.chrome = {
     storage: {
       local: {
         get: async (key: string) => {
@@ -97,13 +98,6 @@ test("provider config and endpoint-specific concurrency persist", async () => {
   assert.deepEqual(await loadProviderConfig(), cfg);
 
   await saveMaxParallel("openai", "test-model", "https://example.com", 7);
-  assert.equal(
-    await loadMaxParallel(
-      "openai",
-      "test-model",
-      "https://example.com",
-    ),
-    7,
-  );
+  assert.equal(await loadMaxParallel("openai", "test-model", "https://example.com"), 7);
   assert.equal(values.size, 2);
 });

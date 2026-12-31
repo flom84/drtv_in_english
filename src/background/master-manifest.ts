@@ -29,16 +29,12 @@ export function parseSubtitleTracks(masterText: string): SubtitleTrack[] {
   return tracks;
 }
 
-export function pickDanishTrack(
-  tracks: SubtitleTrack[],
-): SubtitleTrack | undefined {
+export function pickDanishTrack(tracks: SubtitleTrack[]): SubtitleTrack | undefined {
   const da = tracks.filter((t) => /^da\b/i.test(t.language));
   if (da.length === 0) return undefined;
 
   // Preferred: NAME matches "Dansk" and not "Fremmed".
-  const named = da.find(
-    (t) => /dansk/i.test(t.name) && !/fremmed/i.test(t.name),
-  );
+  const named = da.find((t) => /dansk/i.test(t.name) && !/fremmed/i.test(t.name));
   if (named) return named;
 
   // Next: the non-default track (DR marks the foreign-only one default).

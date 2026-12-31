@@ -2,11 +2,7 @@
 // Danish VTT on demand, parses it, and streams stub-translated cues
 // back to the content script through the connect-port.
 
-import {
-  isPortMessage,
-  PORT_NAME,
-  type PortEvent,
-} from "../shared/types.js";
+import { isPortMessage, PORT_NAME, type PortEvent } from "../shared/types.js";
 import { isVttUrlMessage } from "../shared/messaging.js";
 import {
   chooseBestPlaylist,
@@ -17,10 +13,7 @@ import {
   setVttUrlForTab,
 } from "./vtt-sniffer.js";
 import { fetchCuesFromPlaylist, pageFetch } from "./playlist.js";
-import {
-  parseSubtitleTracks,
-  pickDanishTrack,
-} from "./master-manifest.js";
+import { parseSubtitleTracks, pickDanishTrack } from "./master-manifest.js";
 import { translateWithLLM } from "./translate-llm.js";
 import { loadProviderConfig } from "../shared/storage.js";
 import { getCachedCues, putCachedCues, sha256Hex } from "./cache.js";
@@ -60,7 +53,12 @@ chrome.runtime.onConnect.addListener((port) => {
     return;
   }
 
-  console.log("[drtv-en/bg] port connected for tab", tabId, "episode", port.sender?.url ?? "unknown");
+  console.log(
+    "[drtv-en/bg] port connected for tab",
+    tabId,
+    "episode",
+    port.sender?.url ?? "unknown"
+  );
 
   const send = (event: PortEvent) => {
     try {
@@ -98,7 +96,11 @@ chrome.runtime.onConnect.addListener((port) => {
     if (msg.type === "seek") {
       const job = activeJobs.get(tabId);
       if (job) {
-        console.log("[drtv-en/bg] seek update", { tabId, time: msg.time, old: job.playhead });
+        console.log("[drtv-en/bg] seek update", {
+          tabId,
+          time: msg.time,
+          old: job.playhead,
+        });
         job.playhead = msg.time;
       }
     }
@@ -125,7 +127,7 @@ async function runJob(
   tabId: number,
   episodeId: string,
   initialPlayhead: number,
-  send: (e: PortEvent) => void,
+  send: (e: PortEvent) => void
 ): Promise<void> {
   cancelJob(tabId);
   const abort = new AbortController();
@@ -193,8 +195,7 @@ async function runJob(
       });
       send({
         type: "error",
-        message:
-          "Configure a provider and API key in the extension options first.",
+        message: "Configure a provider and API key in the extension options first.",
       });
       return;
     }
@@ -203,21 +204,23 @@ async function runJob(
     // provider/model skips the LLM entirely. Hash includes timings so
     // any subtitle re-issue from DR invalidates the entry.
     const sourceHash = await sha256Hex(
-      cues.map((c) => `${c.start}|${c.end}|${c.text}`).join("\n"),
+      cues.map((c) => `${c.start}|${c.end}|${c.text}`).join("\n")
     );
-    const cached = await getCachedCues(
-      {
-        episodeId,
-        sourceVttHash: sourceHash,
-        provider: cfg.provider,
-        model: cfg.model,
-        endpoint: cfg.endpoint,
-      },
-    ).catch((err) => {
+    const cached = await getCachedCues({
+      episodeId,
+      sourceVttHash: sourceHash,
+      provider: cfg.provider,
+      model: cfg.model,
+      endpoint: cfg.endpoint,
+    }).catch((err) => {
       console.warn("[drtv-en/bg] cache lookup failed", err);
       return null;
     });
-    console.log("[drtv-en/bg] source hash", { episodeId, sourceHash, cueCount: cues.length });
+    console.log("[drtv-en/bg] source hash", {
+      episodeId,
+      sourceHash,
+      cueCount: cues.length,
+    });
     if (cached) {
       console.log("[drtv-en/bg] cache hit:", cached.length, "cues");
       send({ type: "cues", cues: cached });
@@ -254,7 +257,7 @@ async function runJob(
           model: cfg.model,
           endpoint: cfg.endpoint,
         },
-        translated,
+        translated
       ).catch((err) => console.warn("[drtv-en/bg] cache save failed", err));
     }
     send({ type: "done", total: result.total });
@@ -281,7 +284,7 @@ async function runJob(
 async function waitForDanishPlaylist(
   tabId: number,
   signal: AbortSignal,
-  send: (e: PortEvent) => void,
+  send: (e: PortEvent) => void
 ): Promise<string | undefined> {
   // Resolve via the master manifest: it lists both Danish subtitle
   // tracks with proper metadata, so we can pick "Dansk" deterministically
@@ -297,7 +300,13 @@ async function waitForDanishPlaylist(
     const masterUrl = subs ? deriveMasterUrl(subs) : undefined;
     console.log("[drtv-en/bg] waiting for Danish playlist", {
       tabId,
-      observed: subs ? { masterUrl: subs.masterUrl, playlists: [...subs.playlists], segments: subs.segments.size } : null,
+      observed: subs
+        ? {
+            masterUrl: subs.masterUrl,
+            playlists: [...subs.playlists],
+            segments: subs.segments.size,
+          }
+        : null,
       masterUrl,
     });
     if (masterUrl) {
@@ -309,7 +318,7 @@ async function waitForDanishPlaylist(
       if (heuristic) {
         console.warn(
           "[drtv-en/bg] master parse failed, using heuristic playlist",
-          heuristic,
+          heuristic
         );
         return heuristic;
       }
@@ -317,7 +326,10 @@ async function waitForDanishPlaylist(
     await new Promise((r) => setTimeout(r, 250));
   }
   if (signal.aborted) return undefined;
-  console.warn("[drtv-en/bg] waitForDanishPlaylist timed out", { tabId, deadlineMs: 10_000 });
+  console.warn("[drtv-en/bg] waitForDanishPlaylist timed out", {
+    tabId,
+    deadlineMs: 10_000,
+  });
   send({
     type: "error",
     message:
@@ -329,7 +341,7 @@ async function waitForDanishPlaylist(
 async function tryResolveFromMaster(
   tabId: number,
   masterUrl: string,
-  signal: AbortSignal,
+  signal: AbortSignal
 ): Promise<string | undefined> {
   try {
     // Fetch via the page context (not a raw SW fetch): DR's subtitle
@@ -360,5 +372,5 @@ chrome.webNavigation?.onHistoryStateUpdated.addListener(
     clearVttForTab(details.tabId);
     cancelJob(details.tabId);
   },
-  { url: [{ hostEquals: "www.dr.dk" }] },
+  { url: [{ hostEquals: "www.dr.dk" }] }
 );

@@ -6,7 +6,7 @@ import type { Cue } from "../shared/types.js";
 const CUE = new RegExp(
   String.raw`(\d{2}:\d{2}:\d{2}\.\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}\.\d{3})[^\n]*\n` +
     String.raw`((?:.+\n?)+?)(?=\n\s*\n|\n[^\n]*-->|$)`,
-  "gm",
+  "gm"
 );
 
 const TAG = /<[^>]+>/g;
@@ -31,10 +31,5 @@ export function parseVtt(raw: string): Cue[] {
 function parseTs(s: string): number {
   const [h, mi, rest] = s.split(":");
   const [sec, ms] = (rest ?? "0.000").split(".");
-  return (
-    Number(h) * 3600 +
-    Number(mi) * 60 +
-    Number(sec) +
-    Number(ms ?? "0") / 1000
-  );
+  return Number(h) * 3600 + Number(mi) * 60 + Number(sec) + Number(ms ?? "0") / 1000;
 }

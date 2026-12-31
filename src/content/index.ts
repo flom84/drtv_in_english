@@ -7,10 +7,7 @@
 //   5. follows DRTV's SPA navigation so each episode gets a fresh
 //      pipeline without a full page reload.
 
-import {
-  extractEpisodeId,
-  isCurrentEpisodeUrl,
-} from "../shared/messaging.js";
+import { extractEpisodeId, isCurrentEpisodeUrl } from "../shared/messaging.js";
 import {
   PORT_NAME,
   type PortEvent,
@@ -71,12 +68,13 @@ async function bootEpisode(episodeId: string): Promise<void> {
     console.warn(TAG, "no <video> appeared in time");
     return;
   }
-  console.log(TAG, "video found for episode", { episodeId, tagName: video.tagName, readyState: video.readyState });
+  console.log(TAG, "video found for episode", {
+    episodeId,
+    tagName: video.tagName,
+    readyState: video.readyState,
+  });
   // Bail if navigation or teardown happened while waiting for the player.
-  if (
-    bootEpoch !== navigationEpoch ||
-    !isCurrentEpisodeUrl(location.href, episodeId)
-  ) {
+  if (bootEpoch !== navigationEpoch || !isCurrentEpisodeUrl(location.href, episodeId)) {
     return;
   }
   if (state && state.episodeId !== episodeId) return;
@@ -211,7 +209,7 @@ function startStallWatchdog(s: EpisodeState): void {
     if (Date.now() - s.lastProgressAt < STALL_HINT_MS) return;
     showStatus(
       "Still translating — provider seems slow. Pick Off and English again to retry.",
-      { busy: true },
+      { busy: true }
     );
   }, 5000);
 }
@@ -361,7 +359,13 @@ function attachStatusOverlay(hostTarget: HTMLElement | HTMLVideoElement): void {
     statusTextEl = null;
   }
   const host = video?.parentElement ?? hostTarget ?? document.body;
-  console.log(TAG, "attachStatusOverlay host:", host.tagName, "video parent:", video?.parentElement?.tagName ?? "none");
+  console.log(
+    TAG,
+    "attachStatusOverlay host:",
+    host.tagName,
+    "video parent:",
+    video?.parentElement?.tagName ?? "none"
+  );
   if (getComputedStyle(host).position === "static") {
     host.style.position = "relative";
   }
@@ -453,7 +457,7 @@ function showLivePageMessage(): void {
   attachStatusOverlay(host);
   showStatus(
     "DRTV in English works on on-demand episodes only. Live TV pages are not supported yet.",
-    { hideAfterMs: 8000 },
+    { hideAfterMs: 8000 }
   );
 }
 

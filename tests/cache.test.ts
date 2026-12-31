@@ -43,20 +43,18 @@ test("cache key separates providers and endpoints", async () => {
       model: "model-a",
       endpoint: "http://localhost:8080/v1/chat/completions",
     },
-    [{ start: 0, end: 1, text: "Local" }],
+    [{ start: 0, end: 1, text: "Local" }]
   );
 
   assert.equal(
-    await getCachedCues(
-      {
-        episodeId: "episode-2",
-        sourceVttHash: "hash",
-        provider: "openai-compatible",
-        model: "model-a",
-        endpoint: "https://remote.example/v1/chat/completions",
-      },
-    ),
-    null,
+    await getCachedCues({
+      episodeId: "episode-2",
+      sourceVttHash: "hash",
+      provider: "openai-compatible",
+      model: "model-a",
+      endpoint: "https://remote.example/v1/chat/completions",
+    }),
+    null
   );
 });
 
@@ -70,7 +68,7 @@ test("cache keys remain distinct when fields contain separators", async () => {
       model: "model",
       endpoint: "endpoint",
     },
-    [{ start: 0, end: 1, text: "First" }],
+    [{ start: 0, end: 1, text: "First" }]
   );
   await putCachedCues(
     {
@@ -80,32 +78,28 @@ test("cache keys remain distinct when fields contain separators", async () => {
       model: "model",
       endpoint: "endpoint",
     },
-    [{ start: 0, end: 1, text: "Second" }],
+    [{ start: 0, end: 1, text: "Second" }]
   );
 
   assert.deepEqual(
-    await getCachedCues(
-      {
-        episodeId: "episode|1",
-        sourceVttHash: "hash",
-        provider: "provider",
-        model: "model",
-        endpoint: "endpoint",
-      },
-    ),
-    [{ start: 0, end: 1, text: "First" }],
+    await getCachedCues({
+      episodeId: "episode|1",
+      sourceVttHash: "hash",
+      provider: "provider",
+      model: "model",
+      endpoint: "endpoint",
+    }),
+    [{ start: 0, end: 1, text: "First" }]
   );
   assert.deepEqual(
-    await getCachedCues(
-      {
-        episodeId: "episode",
-        sourceVttHash: "1|hash",
-        provider: "provider",
-        model: "model",
-        endpoint: "endpoint",
-      },
-    ),
-    [{ start: 0, end: 1, text: "Second" }],
+    await getCachedCues({
+      episodeId: "episode",
+      sourceVttHash: "1|hash",
+      provider: "provider",
+      model: "model",
+      endpoint: "endpoint",
+    }),
+    [{ start: 0, end: 1, text: "Second" }]
   );
   assert.equal((await getCacheStats()).entries, 2);
 });
@@ -150,10 +144,11 @@ test("cache rejects malformed cue arrays", async () => {
         model: "model",
         endpoint: "endpoint",
       },
-      [{ start: 2, end: 1, text: "Invalid" }] as unknown as
-        Parameters<typeof putCachedCues>[1],
+      [{ start: 2, end: 1, text: "Invalid" }] as unknown as Parameters<
+        typeof putCachedCues
+      >[1]
     ),
-    /malformed cue array/,
+    /malformed cue array/
   );
   assert.deepEqual(await getCacheStats(), { entries: 0, bytes: 0 });
 });

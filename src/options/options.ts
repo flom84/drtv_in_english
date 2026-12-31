@@ -18,8 +18,7 @@ import { getRequiredElement } from "../shared/dom.js";
 function $input(id: string): HTMLInputElement {
   return getRequiredElement(
     id,
-    (element): element is HTMLInputElement =>
-      element instanceof HTMLInputElement,
+    (element): element is HTMLInputElement => element instanceof HTMLInputElement
   );
 }
 
@@ -30,24 +29,21 @@ function $(id: string): HTMLInputElement {
 function $sel(id: string): HTMLSelectElement {
   return getRequiredElement(
     id,
-    (element): element is HTMLSelectElement =>
-      element instanceof HTMLSelectElement,
+    (element): element is HTMLSelectElement => element instanceof HTMLSelectElement
   );
 }
 
 function $button(id: string): HTMLButtonElement {
   return getRequiredElement(
     id,
-    (element): element is HTMLButtonElement =>
-      element instanceof HTMLButtonElement,
+    (element): element is HTMLButtonElement => element instanceof HTMLButtonElement
   );
 }
 
 function $div(id: string): HTMLDivElement {
   return getRequiredElement(
     id,
-    (element): element is HTMLDivElement =>
-      element instanceof HTMLDivElement,
+    (element): element is HTMLDivElement => element instanceof HTMLDivElement
   );
 }
 
@@ -119,8 +115,8 @@ function setApiKeyLabel(provider: Provider): void {
     provider === "libretranslate"
       ? "API key (optional)"
       : provider === "openai-compatible"
-      ? "API key (enter any value if the server doesn't require one)"
-      : "API key";
+        ? "API key (enter any value if the server doesn't require one)"
+        : "API key";
 }
 
 function setModelField(provider: Provider): void {
@@ -164,24 +160,20 @@ async function init(): Promise<void> {
     const endpoint = $("endpoint").value.trim();
     const model = $("model").value.trim();
     const apiKey = $("apiKey").value;
-    let endpointUrl: URL | null = null;
+    let endpointUrl: URL;
     try {
       endpointUrl = new URL(endpoint);
     } catch {
-      endpointUrl = null;
-    }
-    if (
-      !endpointUrl ||
-      (endpointUrl.protocol !== "http:" && endpointUrl.protocol !== "https:")
-    ) {
       status.classList.add("error");
       status.textContent = "Endpoint must be a valid HTTP or HTTPS URL.";
       return;
     }
-    if (
-      !endpoint ||
-      (provider !== "libretranslate" && (!model || !apiKey))
-    ) {
+    if (endpointUrl.protocol !== "http:" && endpointUrl.protocol !== "https:") {
+      status.classList.add("error");
+      status.textContent = "Endpoint must be a valid HTTP or HTTPS URL.";
+      return;
+    }
+    if (!endpoint || (provider !== "libretranslate" && (!model || !apiKey))) {
       status.classList.add("error");
       status.textContent =
         provider === "libretranslate"
@@ -258,5 +250,5 @@ $button("clearCache").addEventListener("click", async () => {
 void init()
   .then(refreshCacheStats)
   .catch((error: unknown) =>
-    showError($div("status"), "Unable to load settings", error),
+    showError($div("status"), "Unable to load settings", error)
   );

@@ -19,9 +19,7 @@ const pkg = process.argv.includes("--package");
 
 // package.json is the single source of truth for the version; it gets
 // injected into each manifest at build time (see writeManifest).
-const { version } = JSON.parse(
-  await readFile(resolve(here, "package.json"), "utf8"),
-);
+const { version } = JSON.parse(await readFile(resolve(here, "package.json"), "utf8"));
 
 const entryPoints = {
   "background/index": resolve(here, "src/background/index.ts"),
@@ -61,7 +59,7 @@ async function copyStatic(outDir) {
   await mkdir(resolve(outDir, "options"), { recursive: true });
   await cp(
     resolve(here, "src/options/index.html"),
-    resolve(outDir, "options/index.html"),
+    resolve(outDir, "options/index.html")
   );
   await renderIcons(resolve(outDir, "icons"));
 }
@@ -76,8 +74,8 @@ async function renderIcons(iconsOutDir) {
       sharp(svg)
         .resize(size, size)
         .png()
-        .toFile(resolve(iconsOutDir, `icon-${size}.png`)),
-    ),
+        .toFile(resolve(iconsOutDir, `icon-${size}.png`))
+    )
   );
 }
 
@@ -88,7 +86,7 @@ async function writeManifest(outDir, manifestName) {
   manifest.version = version;
   await writeFile(
     resolve(outDir, "manifest.json"),
-    JSON.stringify(manifest, null, 2) + "\n",
+    JSON.stringify(manifest, null, 2) + "\n"
   );
 }
 
@@ -186,7 +184,7 @@ function runZip(cwd, zipPath, entries, excludes) {
     const child = spawn("zip", args, { cwd, stdio: "inherit" });
     child.on("error", reject);
     child.on("exit", (code) =>
-      code === 0 ? resolveP() : reject(new Error(`zip exited ${code}`)),
+      code === 0 ? resolveP() : reject(new Error(`zip exited ${code}`))
     );
   });
 }

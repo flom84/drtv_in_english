@@ -13,7 +13,7 @@ import type { Cue } from "../shared/types.js";
 export async function pageFetch(
   tabId: number,
   url: string,
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(new DOMException("Fetch aborted", "AbortError"));
@@ -53,12 +53,15 @@ export async function pageFetch(
 export async function fetchCuesFromPlaylist(
   tabId: number,
   playlistUrl: string,
-  signal: AbortSignal,
+  signal: AbortSignal
 ): Promise<Cue[]> {
   console.log("[drtv-en/bg] fetching playlist", playlistUrl);
   const text = await pageFetch(tabId, playlistUrl, signal);
   const segmentUris = parseM3u8Segments(text);
-  console.log("[drtv-en/bg] playlist segment count", { playlistUrl, count: segmentUris.length });
+  console.log("[drtv-en/bg] playlist segment count", {
+    playlistUrl,
+    count: segmentUris.length,
+  });
   if (segmentUris.length === 0) throw new Error("playlist had no segments");
 
   const base = new URL(playlistUrl);
@@ -72,13 +75,9 @@ export async function fetchCuesFromPlaylist(
     async () => {
       while (nextSegment < segmentUrls.length) {
         const index = nextSegment++;
-        results[index] = await pageFetch(
-          tabId,
-          segmentUrls[index]!,
-          signal,
-        );
+        results[index] = await pageFetch(tabId, segmentUrls[index]!, signal);
       }
-    },
+    }
   );
   await Promise.all(workers);
 
