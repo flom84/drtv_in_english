@@ -50,7 +50,19 @@ icons/
 | Build (chrome + firefox) | `npm run build`     |
 | Watch / rebuild on save  | `npm run watch`     |
 | Typecheck                | `npm run typecheck` |
+| Run tests                | `npm test`          |
 | Package for stores       | `npm run package`   |
+
+## Working on changes
+
+- Make surgical changes in `src/`; keep background, content, options, and shared code
+  separated by their existing responsibilities.
+- Add or update focused tests in `tests/` for behavioral changes. Prefer the smallest
+  test command covering the change, then run `npm run typecheck` and `npm run build`.
+- Preserve MV3 behavior across Chrome and Firefox. Do not add telemetry or send API
+  keys or subtitle content to endpoints other than the provider selected by the user.
+- Never commit build output in `dist/` or unpacked store trees in `package/chrome/` or
+  `package/firefox/`.
 
 ## Build artifacts: `dist/` vs `package/`
 
