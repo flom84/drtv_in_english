@@ -93,6 +93,12 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+function transactionAbortError(tx: IDBTransaction): Error {
+  return new Error(
+    `IndexedDB transaction aborted: ${tx.error?.message ?? "unknown reason"}`,
+  );
+}
+
 export async function getCachedCues(
   episodeId: string,
   hash: string,
@@ -122,6 +128,7 @@ export async function getCachedCues(
         }
       };
       req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(transactionAbortError(tx));
     });
   } finally {
     db.close();
@@ -169,6 +176,7 @@ export async function putCachedCues(
       };
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(transactionAbortError(tx));
     });
   } finally {
     db.close();
@@ -228,6 +236,7 @@ export async function getCacheStats(): Promise<{
         resolve(stats ?? { entries: 0, bytes: 0 });
       };
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(transactionAbortError(tx));
     });
   } finally {
     db.close();
@@ -243,6 +252,7 @@ export async function clearCache(): Promise<void> {
       tx.objectStore(META_STORE).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(transactionAbortError(tx));
     });
   } finally {
     db.close();
