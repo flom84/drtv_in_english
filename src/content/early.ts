@@ -19,6 +19,11 @@ import { isVttUrlMessage } from "../shared/messaging.js";
   const TAG = "[drtv-en/early]";
   let bridgeStopped = false;
 
+  /**
+   * Stop relaying page messages after runtime messaging becomes unavailable.
+   *
+   * @param error - Runtime messaging error.
+   */
   const stopBridge = (error: unknown): void => {
     if (bridgeStopped) return;
     bridgeStopped = true;
@@ -26,6 +31,11 @@ import { isVttUrlMessage } from "../shared/messaging.js";
     console.warn(TAG, "runtime messaging unavailable; stopping bridge", error);
   };
 
+  /**
+   * Relay validated page-world VTT URL messages to the background.
+   *
+   * @param e - Window message event.
+   */
   const onPageMessage = (e: MessageEvent): void => {
     if (bridgeStopped) return;
     if (e.source !== window) return;

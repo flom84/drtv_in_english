@@ -6,6 +6,7 @@
 //
 // We always want "Dansk". This file does just that picking.
 
+/** HLS subtitle track metadata from a master manifest. */
 export interface SubtitleTrack {
   uri: string;
   name: string;
@@ -13,6 +14,12 @@ export interface SubtitleTrack {
   isDefault: boolean;
 }
 
+/**
+ * Parse subtitle media entries from an HLS master manifest.
+ *
+ * @param masterText - Raw master manifest text.
+ * @returns Parsed subtitle track metadata.
+ */
 export function parseSubtitleTracks(masterText: string): SubtitleTrack[] {
   const tracks: SubtitleTrack[] = [];
   for (const line of masterText.split(/\r?\n/)) {
@@ -29,6 +36,12 @@ export function parseSubtitleTracks(masterText: string): SubtitleTrack[] {
   return tracks;
 }
 
+/**
+ * Select DR's comprehensive Danish dialogue track.
+ *
+ * @param tracks - Available subtitle tracks.
+ * @returns Preferred Danish track, or undefined when none exists.
+ */
 export function pickDanishTrack(tracks: SubtitleTrack[]): SubtitleTrack | undefined {
   const da = tracks.filter((t) => /^da\b/i.test(t.language));
   if (da.length === 0) return undefined;
@@ -44,6 +57,12 @@ export function pickDanishTrack(tracks: SubtitleTrack[]): SubtitleTrack | undefi
   return da[0];
 }
 
+/**
+ * Parse quoted or unquoted attributes from an HLS media line.
+ *
+ * @param line - EXT-X-MEDIA line.
+ * @returns Attribute names mapped to values.
+ */
 function parseAttrs(line: string): Record<string, string> {
   const out: Record<string, string> = {};
   const colon = line.indexOf(":");

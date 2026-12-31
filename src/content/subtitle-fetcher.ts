@@ -7,7 +7,9 @@ import { isFetchUrlMessage } from "../shared/messaging.js";
 (() => {
   const TAG = "[drtv-en/fetcher]";
 
-  // Listen for fetch requests from background
+  /**
+   * Handle page-context fetch requests from the background service worker.
+   */
   chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
     if (!isFetchUrlMessage(msg)) return;
 

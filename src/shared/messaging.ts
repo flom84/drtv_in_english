@@ -5,6 +5,12 @@
 //   /drtv/episode/<id>
 // /drtv/kanal/... is a live channel page, not an episode, and must be ignored.
 
+/**
+ * Extract an episode identifier from a supported DRTV page URL.
+ *
+ * @param url - Browser URL to inspect.
+ * @returns Episode identifier, or null for unsupported or live pages.
+ */
 export function extractEpisodeId(url: string): string | null {
   try {
     const u = new URL(url);
@@ -22,10 +28,23 @@ export function extractEpisodeId(url: string): string | null {
   }
 }
 
+/**
+ * Compare a browser URL with an already active episode.
+ *
+ * @param url - Browser URL to inspect.
+ * @param episodeId - Active episode identifier.
+ * @returns True when both refer to the same episode.
+ */
 export function isCurrentEpisodeUrl(url: string, episodeId: string): boolean {
   return extractEpisodeId(url) === episodeId;
 }
 
+/**
+ * Validate a page-world WebVTT URL message.
+ *
+ * @param value - Untrusted runtime message.
+ * @returns True for a valid VTT URL message.
+ */
 export function isVttUrlMessage(
   value: unknown
 ): value is { source: "drtv-en"; type: "vtt-url"; url: string } {
@@ -38,6 +57,12 @@ export function isVttUrlMessage(
   );
 }
 
+/**
+ * Validate a content-script subtitle fetch request.
+ *
+ * @param value - Untrusted runtime message.
+ * @returns True for a valid fetch-url request.
+ */
 export function isFetchUrlMessage(
   value: unknown
 ): value is { type: "fetch-url"; url: string } {

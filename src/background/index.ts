@@ -38,6 +38,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender) => {
   }
 });
 
+/** State retained for an active translation job in one tab. */
 interface ActiveJob {
   episodeId: string;
   abort: AbortController;
@@ -114,6 +115,11 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+/**
+ * Abort and remove the active translation job for a tab.
+ *
+ * @param tabId - Browser tab identifier.
+ */
 function cancelJob(tabId: number): void {
   const job = activeJobs.get(tabId);
   if (!job) return;
@@ -125,6 +131,14 @@ function cancelJob(tabId: number): void {
   activeJobs.delete(tabId);
 }
 
+/**
+ * Fetch, translate, cache, and stream cues for one episode.
+ *
+ * @param tabId - Browser tab identifier.
+ * @param episodeId - Episode cache identity.
+ * @param initialPlayhead - Initial seek position in seconds.
+ * @param send - Port event callback.
+ */
 async function runJob(
   tabId: number,
   episodeId: string,
@@ -299,6 +313,14 @@ async function runJob(
 // Wait up to ~10s for the sniffer to see the Danish VTT. If the user
 // hasn't loaded subs yet, DR won't fetch them — we surface a hint via
 // status so the content script can guide the user.
+/**
+ * Wait briefly for and resolve the Danish subtitle playlist.
+ *
+ * @param tabId - Browser tab identifier.
+ * @param signal - Cancellation signal.
+ * @param send - Port event callback.
+ * @returns Resolved playlist URL, or undefined when unavailable or canceled.
+ */
 async function waitForDanishPlaylist(
   tabId: number,
   signal: AbortSignal,
@@ -356,6 +378,14 @@ async function waitForDanishPlaylist(
   return undefined;
 }
 
+/**
+ * Fetch a master manifest and resolve its Danish subtitle track.
+ *
+ * @param tabId - Browser tab identifier.
+ * @param masterUrl - Absolute master manifest URL.
+ * @param signal - Cancellation signal.
+ * @returns Resolved playlist URL, or undefined.
+ */
 async function tryResolveFromMaster(
   tabId: number,
   masterUrl: string,

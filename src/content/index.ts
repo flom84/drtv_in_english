@@ -20,6 +20,7 @@ import { BufferGuard } from "./buffer-guard.js";
 
 const TAG = "[drtv-en/content]";
 
+/** Mutable lifecycle and UI state for the currently active episode. */
 interface EpisodeState {
   episodeId: string;
   video: HTMLVideoElement;
@@ -63,6 +64,11 @@ const NOOP_MENU: MenuController = {
   destroy() {},
 };
 
+/**
+ * Initialize subtitle controls and runtime state for an episode.
+ *
+ * @param episodeId - DRTV episode identifier.
+ */
 async function bootEpisode(episodeId: string): Promise<void> {
   console.log(TAG, "bootEpisode start", { episodeId, href: location.href });
   const bootEpoch = navigationEpoch;
@@ -140,6 +146,11 @@ async function bootEpisode(episodeId: string): Promise<void> {
   console.log(TAG, "ready for episode", episodeId);
 }
 
+/**
+ * Disconnect and remove all resources owned by the active episode.
+ *
+ * @param reason - Human-readable teardown cause.
+ */
 function teardownEpisode(reason: string): void {
   if (!state) return;
   const s = state;
@@ -164,6 +175,11 @@ function teardownEpisode(reason: string): void {
   state = null;
 }
 
+/**
+ * Connect or reconnect to the background runtime port.
+ *
+ * @param s - Active episode state.
+ */
 function connectPort(s: EpisodeState): void {
   if (extensionContextInvalidated || s.destroyed || state !== s) return;
   try {
@@ -214,6 +230,12 @@ function connectPort(s: EpisodeState): void {
   }
 }
 
+/**
+ * Detect Chrome extension-context invalidation errors.
+ *
+ * @param error - Caught runtime error.
+ * @returns True when the extension context was invalidated.
+ */
 function isInvalidatedContext(error: unknown): boolean {
   if (
     typeof error !== "object" ||
@@ -226,6 +248,11 @@ function isInvalidatedContext(error: unknown): boolean {
   return error.message.includes(EXTENSION_CONTEXT_INVALIDATED);
 }
 
+/**
+ * Start the long-translation status watchdog.
+ *
+ * @param s - Active episode state.
+ */
 function startStallWatchdog(s: EpisodeState): void {
   stopStallWatchdog(s);
   s.lastProgressAt = Date.now();
@@ -239,6 +266,11 @@ function startStallWatchdog(s: EpisodeState): void {
   }, 5000);
 }
 
+/**
+ * Stop the long-translation status watchdog.
+ *
+ * @param s - Active episode state.
+ */
 function stopStallWatchdog(s: EpisodeState): void {
   if (s.stallTimer !== null) {
     clearInterval(s.stallTimer);
@@ -246,10 +278,17 @@ function stopStallWatchdog(s: EpisodeState): void {
   }
 }
 
+/** Record translation progress and reset the stall timer. */
 function bumpStallWatchdog(s: EpisodeState): void {
   s.lastProgressAt = Date.now();
 }
 
+/**
+ * Apply an Off, Dansk, or English menu selection.
+ *
+ * @param s - Active episode state.
+ * @param mode - Newly selected subtitle mode.
+ */
 function applySelection(s: EpisodeState, mode: SubMode): void {
   console.log(TAG, "selection:", mode);
   s.track.applyMode(mode);
@@ -295,10 +334,22 @@ function applySelection(s: EpisodeState, mode: SubMode): void {
   }
 }
 
+/**
+ * Check whether an episode already has injected English cues.
+ *
+ * @param t - English track manager.
+ * @returns True when the extension track contains cues.
+ */
 function hasEnglishCues(t: TrackManager): boolean {
   return (t.ensureTrack().cues?.length ?? 0) > 0;
 }
 
+/**
+ * Post a port message if the active runtime connection is available.
+ *
+ * @param s - Active episode state.
+ * @param msg - Message to send.
+ */
 function sendForState(s: EpisodeState, msg: PortMessage): void {
   try {
     s.port?.postMessage(msg);
@@ -307,6 +358,11 @@ function sendForState(s: EpisodeState, msg: PortMessage): void {
   }
 }
 
+/**
+ * Handle status, schedule, cue, completion, and error events from background.
+ *
+ * @param event - Runtime port event.
+ */
 function onPortEvent(event: PortEvent): void {
   const s = state;
   if (!s) {
@@ -353,6 +409,12 @@ function onPortEvent(event: PortEvent): void {
   }
 }
 
+/**
+ * Convert a translation state into user-facing status text.
+ *
+ * @param state - Translation state identifier.
+ * @returns Status text for the overlay.
+ */
 function formatStatus(state: string): string {
   switch (state) {
     case "waiting-for-vtt":
@@ -368,11 +430,17 @@ function formatStatus(state: string): string {
   }
 }
 
+/** Options controlling status overlay visibility. */
 interface StatusOpts {
   busy?: boolean;
   hideAfterMs?: number;
 }
 
+/**
+ * Attach or re-host the translation status overlay.
+ *
+ * @param hostTarget - Video or container element used as overlay host.
+ */
 function attachStatusOverlay(hostTarget: HTMLElement | HTMLVideoElement): void {
   const video = hostTarget instanceof HTMLVideoElement ? hostTarget : null;
   // Re-host the overlay if DR rebuilt the player container under us.
@@ -405,6 +473,12 @@ function attachStatusOverlay(hostTarget: HTMLElement | HTMLVideoElement): void {
   console.log(TAG, "statusEl created, isConnected:", statusEl.isConnected);
 }
 
+/**
+ * Display status text in the episode overlay.
+ *
+ * @param text - Status message.
+ * @param opts - Busy and auto-hide options.
+ */
 function showStatus(text: string, opts: StatusOpts = {}): void {
   if (!statusEl || !statusTextEl) {
     console.warn(TAG, "showStatus called but statusEl is null");
@@ -419,11 +493,18 @@ function showStatus(text: string, opts: StatusOpts = {}): void {
   }
 }
 
+/** Hide the translation status overlay. */
 function hideStatus(): void {
   console.log(TAG, "hideStatus called");
   if (statusEl) statusEl.style.display = "none";
 }
 
+/**
+ * Wait for DR to mount a video element.
+ *
+ * @param timeoutMs - Maximum wait duration.
+ * @returns Mounted video, or null after timeout.
+ */
 function waitForVideo(timeoutMs = 30_000): Promise<HTMLVideoElement | null> {
   return new Promise((resolve) => {
     const existing = document.querySelector("video");
@@ -448,6 +529,7 @@ function waitForVideo(timeoutMs = 30_000): Promise<HTMLVideoElement | null> {
 // and tear down + re-init when the episode id changes. Background also
 // listens for chrome.webNavigation.onHistoryStateUpdated to cancel its
 // per-tab job.
+/** Poll SPA navigation and boot or tear down episode state. */
 function watchUrl(): void {
   let lastUrl = location.href;
   urlWatchTimer = setInterval(() => {
@@ -467,6 +549,12 @@ function watchUrl(): void {
   }, 500);
 }
 
+/**
+ * Detect unsupported DRTV live-channel URLs.
+ *
+ * @param url - Browser URL to inspect.
+ * @returns True for live-channel or live-TV pages.
+ */
 function isLiveChannelPage(url: string): boolean {
   try {
     const u = new URL(url);
@@ -476,6 +564,7 @@ function isLiveChannelPage(url: string): boolean {
   }
 }
 
+/** Explain that live pages do not support on-demand subtitle translation. */
 function showLivePageMessage(): void {
   const video = document.querySelector("video");
   const host = video?.parentElement ?? document.body;
@@ -486,6 +575,7 @@ function showLivePageMessage(): void {
   );
 }
 
+/** Initialize the content script for the current page. */
 function start(): void {
   if (isLiveChannelPage(location.href)) {
     console.warn(TAG, "ignoring live channel page", location.href);

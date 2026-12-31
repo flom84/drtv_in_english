@@ -9,6 +9,12 @@ import type { Cue, CueSettings, SubMode } from "../shared/types.js";
 const LABEL = "English (DRTV in English)";
 const MARK = "data-drtv-en-track";
 
+/**
+ * Build a stable identity for a source cue.
+ *
+ * @param cue - Cue to identify.
+ * @returns Serialized cue identity.
+ */
 function cueKey(cue: Cue): string {
   const settings = cue.settings;
   return JSON.stringify([
@@ -25,6 +31,12 @@ function cueKey(cue: Cue): string {
   ]);
 }
 
+/**
+ * Build a stable identity for an existing native text cue.
+ *
+ * @param cue - Native cue to identify.
+ * @returns Serialized native cue identity.
+ */
 function nativeCueKey(cue: VTTCue): string {
   return JSON.stringify([
     cue.startTime.toFixed(3),
@@ -40,6 +52,7 @@ function nativeCueKey(cue: VTTCue): string {
   ]);
 }
 
+/** Manages the extension-owned English HTML track on a video element. */
 export class TrackManager {
   private video: HTMLVideoElement;
   private track: TextTrack | null = null;
@@ -49,6 +62,11 @@ export class TrackManager {
   // variants of some DR shows.
   private topPosition = true;
 
+  /**
+   * Create a track manager for a video element.
+   *
+   * @param video - DR player video element.
+   */
   constructor(video: HTMLVideoElement) {
     this.video = video;
   }
@@ -58,6 +76,11 @@ export class TrackManager {
   // instead of flush against the frame edge.
   private static readonly EDGE_GAP_PCT = 12;
 
+  /**
+   * Move existing English cues between top and bottom position bands.
+   *
+   * @param top - True for top positioning, false for bottom.
+   */
   setTopPosition(top: boolean): void {
     if (this.topPosition === top) return;
     this.topPosition = top;
@@ -69,6 +92,11 @@ export class TrackManager {
     }
   }
 
+  /**
+   * Apply the configured vertical cue position.
+   *
+   * @param cue - Native cue to position.
+   */
   private positionCue(cue: VTTCue): void {
     cue.snapToLines = false;
     cue.line = this.topPosition
@@ -76,6 +104,11 @@ export class TrackManager {
       : 100 - TrackManager.EDGE_GAP_PCT;
   }
 
+  /**
+   * Return or create the injected English text track.
+   *
+   * @returns Extension-owned text track.
+   */
   ensureTrack(): TextTrack {
     if (this.track) return this.track;
     for (const t of Array.from(this.video.textTracks)) {
@@ -92,6 +125,11 @@ export class TrackManager {
     return track;
   }
 
+  /**
+   * Index cues already attached to the English track.
+   *
+   * @param track - Track to inspect.
+   */
   private indexExistingCues(track: TextTrack): void {
     const cues = track.cues;
     if (!cues) return;
@@ -102,6 +140,11 @@ export class TrackManager {
     }
   }
 
+  /**
+   * Add deduplicated translated cues to the native text track.
+   *
+   * @param cues - Translated cues to append.
+   */
   addCues(cues: Cue[]): void {
     const track = this.ensureTrack();
     for (const c of cues) {
@@ -120,6 +163,12 @@ export class TrackManager {
     }
   }
 
+  /**
+   * Copy WebVTT cue settings onto a native VTTCue.
+   *
+   * @param cue - Native cue to configure.
+   * @param settings - Optional source cue settings.
+   */
   private applyCueSettings(cue: VTTCue, settings: CueSettings | undefined): void {
     if (!settings) return;
     if (settings.vertical) cue.vertical = settings.vertical;
@@ -138,6 +187,7 @@ export class TrackManager {
     if (settings.align) cue.align = settings.align;
   }
 
+  /** Remove every cue owned by the English text track. */
   clear(): void {
     this.existingCueKeys.clear();
     if (!this.track) return;
@@ -149,6 +199,11 @@ export class TrackManager {
     }
   }
 
+  /**
+   * Show or hide the injected English track.
+   *
+   * @param mode - Current subtitle mode.
+   */
   applyMode(mode: SubMode): void {
     // We only control our injected English track. DR's Danish subs are
     // rendered through their player's own DOM (confirmed in initial

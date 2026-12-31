@@ -16,6 +16,7 @@ import type { ProviderConfig } from "../shared/storage.js";
 import { loadMaxParallel, saveMaxParallel } from "../shared/storage.js";
 import { encodeVttText, restoreVttText } from "./vtt-text.js";
 
+/** Options controlling translation streaming and cancellation. */
 export interface TranslateLLMOptions {
   onBatch: (cues: Cue[]) => void;
   signal?: AbortSignal;
@@ -25,6 +26,12 @@ export interface TranslateLLMOptions {
   getPlayhead?: () => number;
 }
 
+/**
+ * Narrow an unknown value to a non-array record.
+ *
+ * @param value - Value to inspect.
+ * @returns True when value is a record object.
+ */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -45,6 +52,13 @@ const SYSTEM_PROMPT =
 const PROVIDER_TIMEOUT_MS = 90_000;
 const LIBRE_TRANSLATE_MAX_REQUEST_BYTES = 48_000;
 
+/**
+ * Combine an external abort signal with a provider timeout.
+ *
+ * @param signal - Optional caller cancellation signal.
+ * @param ms - Timeout duration in milliseconds.
+ * @returns Combined abort signal and cleanup callback.
+ */
 export function withTimeout(
   signal: AbortSignal | undefined,
   ms: number
@@ -68,6 +82,14 @@ export function withTimeout(
   };
 }
 
+/**
+ * Translate cue batches through the configured provider.
+ *
+ * @param cues - Source cues to translate.
+ * @param cfg - Provider configuration.
+ * @param opts - Streaming and cancellation options.
+ * @returns Emitted cue count and overall completion status.
+ */
 export async function translateWithLLM(
   cues: Cue[],
   cfg: ProviderConfig,
@@ -110,6 +132,7 @@ export async function translateWithLLM(
   });
 }
 
+/** Shared state for a batch translation plan. */
 interface TranslationContext {
   cues: Cue[];
   cfg: ProviderConfig;
@@ -118,11 +141,18 @@ interface TranslationContext {
   persistedMaxParallel: number | null;
 }
 
+/** Result of one batch execution attempt. */
 interface BatchAttempt {
   failedBatchIndices: number[];
   emitted: number;
 }
 
+/**
+ * Execute a batch plan with adaptive concurrency.
+ *
+ * @param context - Batch plan and provider state.
+ * @returns Emitted cue count and completion status.
+ */
 async function runBatchPlan(
   context: TranslationContext & { currentConcurrency: number }
 ): Promise<{ total: number; complete: boolean }> {
@@ -162,6 +192,14 @@ async function runBatchPlan(
   return { total: emitted, complete: false };
 }
 
+/**
+ * Run selected batches concurrently and collect failures.
+ *
+ * @param context - Translation context.
+ * @param concurrency - Maximum parallel workers.
+ * @param batchIndices - Batch indices to execute.
+ * @returns Emitted count and failed batch indices.
+ */
 async function attemptBatches(
   context: TranslationContext,
   concurrency: number,
@@ -261,11 +299,20 @@ async function attemptBatches(
   return { failedBatchIndices: [...failedBatchIndices], emitted };
 }
 
+/** One cue batch and the prompt text sent to a provider. */
 interface Batch {
   targetIndices: number[];
   userPrompt: string;
 }
 
+/**
+ * Build size-bounded batches for LibreTranslate requests.
+ *
+ * @param cues - Source cues.
+ * @param batchSize - Preferred cue count.
+ * @param maxRequestBytes - Maximum encoded request size.
+ * @returns Translation batches.
+ */
 export function buildLibreTranslateBatches(
   cues: Cue[],
   maxCueCount: number,
@@ -298,6 +345,14 @@ export function buildLibreTranslateBatches(
   return out;
 }
 
+/**
+ * Build numbered batches with surrounding cue context.
+ *
+ * @param cues - Source cues.
+ * @param batchSize - Target cues per batch.
+ * @param contextWindow - Adjacent cues included for context.
+ * @returns Translation batches.
+ */
 export function buildBatches(
   cues: Cue[],
   batchSize: number,
@@ -336,6 +391,16 @@ export function buildBatches(
   return out;
 }
 
+/**
+ * Execute one translation batch and stream translated cues.
+ *
+ * @param cfg - Provider configuration.
+ * @param userPrompt - Batch prompt.
+ * @param targetIndices - Source cue indices in this batch.
+ * @param cues - Complete source cue array.
+ * @param onBatch - Successful batch callback.
+ * @returns Translated cue count.
+ */
 async function runBatch(
   cfg: ProviderConfig,
   userPrompt: string,
@@ -377,6 +442,14 @@ async function runBatch(
   return translations;
 }
 
+/**
+ * Dispatch a prompt to the provider-specific API adapter.
+ *
+ * @param cfg - Provider configuration.
+ * @param prompt - Complete provider prompt.
+ * @param signal - Request cancellation signal.
+ * @returns Provider response text.
+ */
 async function callProvider(
   cfg: ProviderConfig,
   userPrompt: string,
@@ -403,6 +476,15 @@ async function callProvider(
   }
 }
 
+/**
+ * Translate cue texts with a LibreTranslate endpoint.
+ *
+ * @param cfg - Provider configuration.
+ * @param indices - Cue indices.
+ * @param cues - Source cue array.
+ * @param signal - Request cancellation signal.
+ * @returns Translated text keyed by cue index.
+ */
 export async function callLibreTranslate(
   cfg: ProviderConfig,
   targetIndices: number[],
@@ -482,6 +564,14 @@ export async function callLibreTranslate(
   }
 }
 
+/**
+ * Call Anthropic's Messages API.
+ *
+ * @param cfg - Provider configuration.
+ * @param prompt - User prompt.
+ * @param signal - Request cancellation signal.
+ * @returns Response text.
+ */
 export async function callAnthropic(
   cfg: ProviderConfig,
   userPrompt: string,
@@ -516,6 +606,14 @@ export async function callAnthropic(
   return text;
 }
 
+/**
+ * Call OpenAI's Responses API.
+ *
+ * @param cfg - Provider configuration.
+ * @param prompt - User prompt.
+ * @param signal - Request cancellation signal.
+ * @returns Response text.
+ */
 export async function callOpenAIResponses(
   cfg: ProviderConfig,
   userPrompt: string,
@@ -561,6 +659,14 @@ export async function callOpenAIResponses(
   return "";
 }
 
+/**
+ * Call an OpenAI-compatible chat completions endpoint.
+ *
+ * @param cfg - Provider configuration.
+ * @param prompt - User prompt.
+ * @param signal - Request cancellation signal.
+ * @returns Response text.
+ */
 export async function callChatCompletions(
   cfg: ProviderConfig,
   userPrompt: string,
@@ -597,6 +703,14 @@ export async function callChatCompletions(
     : "";
 }
 
+/**
+ * Parse and validate the provider JSON translation object.
+ *
+ * @param raw - Raw provider response.
+ * @param targetIndices - Cue indices expected in the response.
+ * @returns Translation text keyed by cue index.
+ * @throws Error when JSON or required cue mappings are invalid.
+ */
 export function parseTranslations(
   raw: string,
   targetIndices: number[]
@@ -631,6 +745,12 @@ export function parseTranslations(
   return out;
 }
 
+/**
+ * Extract the JSON object from a provider response.
+ *
+ * @param raw - Raw response text.
+ * @returns JSON object substring.
+ */
 function extractJson(raw: string): string {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");

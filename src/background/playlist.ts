@@ -10,6 +10,14 @@
 import { parseVtt } from "./vtt-parser.js";
 import type { Cue } from "../shared/types.js";
 
+/**
+ * Fetch a subtitle resource through the DR-page content script.
+ *
+ * @param tabId - Target browser tab.
+ * @param url - Absolute resource URL.
+ * @param signal - Optional cancellation signal.
+ * @returns Response body text.
+ */
 export async function pageFetch(
   tabId: number,
   url: string,
@@ -50,6 +58,14 @@ export async function pageFetch(
   });
 }
 
+/**
+ * Fetch and merge every segment described by an HLS subtitle playlist.
+ *
+ * @param tabId - Target browser tab.
+ * @param playlistUrl - Absolute playlist URL.
+ * @param signal - Cancellation signal.
+ * @returns Deduplicated, start-time-sorted cues.
+ */
 export async function fetchCuesFromPlaylist(
   tabId: number,
   playlistUrl: string,
@@ -101,6 +117,12 @@ export async function fetchCuesFromPlaylist(
   return merged;
 }
 
+/**
+ * Extract non-comment segment URIs from an HLS playlist.
+ *
+ * @param body - Raw HLS playlist text.
+ * @returns Segment URI strings in playlist order.
+ */
 export function parseM3u8Segments(body: string): string[] {
   return body
     .split(/\r?\n/)

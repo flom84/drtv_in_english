@@ -2,9 +2,11 @@
 // preset binds an API shape (/messages, /responses, /chat/completions, or
 // /translate) to a default endpoint and model; both are user-editable.
 
+/** Translation providers supported by the extension. */
 export type Provider =
   "anthropic" | "openai" | "gemini" | "alx" | "libretranslate" | "openai-compatible";
 
+/** Persisted translation provider configuration. */
 export interface ProviderConfig {
   provider: Provider;
   endpoint: string;
@@ -15,12 +17,19 @@ export interface ProviderConfig {
   maxParallel: number;
 }
 
+/** Default endpoint and model values for a provider. */
 export interface ProviderPreset {
   label: string;
   endpoint: string;
   model: string;
 }
 
+/**
+ * Validate an unknown value as a configured provider identifier.
+ *
+ * @param value - Untrusted stored provider value.
+ * @returns True when value is a known provider.
+ */
 export function isProvider(value: unknown): value is Provider {
   return (
     typeof value === "string" &&
@@ -74,6 +83,11 @@ const DEFAULTS: ProviderConfig = {
 
 const KEY = "providerConfig";
 
+/**
+ * Load provider settings and merge missing values with defaults.
+ *
+ * @returns A complete, clamped provider configuration.
+ */
 export async function loadProviderConfig(): Promise<ProviderConfig> {
   const got = await chrome.storage.local.get(KEY);
   const stored = isRecord(got[KEY]) ? got[KEY] : {};
@@ -88,10 +102,25 @@ export async function loadProviderConfig(): Promise<ProviderConfig> {
   };
 }
 
+/**
+ * Narrow an unknown value to a non-array object.
+ *
+ * @param value - Value to inspect.
+ * @returns True when value is a record object.
+ */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Clamp an unknown numeric value to an integer range.
+ *
+ * @param value - Candidate value.
+ * @param minimum - Inclusive lower bound.
+ * @param maximum - Inclusive upper bound.
+ * @param fallback - Value used for invalid input.
+ * @returns A finite integer within the requested range.
+ */
 function clampInteger(
   value: unknown,
   minimum: number,
@@ -103,12 +132,25 @@ function clampInteger(
     : fallback;
 }
 
+/**
+ * Persist provider settings in local extension storage.
+ *
+ * @param cfg - Provider configuration to store.
+ */
 export async function saveProviderConfig(cfg: ProviderConfig): Promise<void> {
   await chrome.storage.local.set({ [KEY]: cfg });
 }
 
 // Per provider+model maxParallel cache — stores the last known working
 // value to avoid re-probing on every session.
+/**
+ * Load the last successful parallelism setting for a provider setup.
+ *
+ * @param provider - Provider identifier.
+ * @param model - Provider model.
+ * @param endpoint - Provider endpoint.
+ * @returns Persisted parallelism, or null when none is valid.
+ */
 export async function loadMaxParallel(
   provider: string,
   model: string,
@@ -125,6 +167,14 @@ export async function loadMaxParallel(
     : null;
 }
 
+/**
+ * Persist a successful parallelism setting for a provider setup.
+ *
+ * @param provider - Provider identifier.
+ * @param model - Provider model.
+ * @param endpoint - Provider endpoint.
+ * @param value - Parallel batch limit.
+ */
 export async function saveMaxParallel(
   provider: string,
   model: string,

@@ -3,12 +3,19 @@ import type { Cue, CueSettings } from "../shared/types.js";
 const TIMING_LINE = /^(\S+)[\t ]+-->[\t ]+(\S+)(?:[\t ]+(.*))?$/;
 const TAG = /<[^>]+>/g;
 
+/** Parsed VTT timing line before cue settings are evaluated. */
 interface ParsedTiming {
   start: number;
   end: number;
   settings: CueSettings | undefined;
 }
 
+/**
+ * Parse a WebVTT document into normalized subtitle cues.
+ *
+ * @param raw - Raw WebVTT text.
+ * @returns Parsed cues in document order.
+ */
 export function parseVtt(raw: string): Cue[] {
   const text = raw
     .replace(/^\uFEFF/, "")
@@ -61,6 +68,12 @@ export function parseVtt(raw: string): Cue[] {
   return out;
 }
 
+/**
+ * Parse a VTT timing and optional settings line.
+ *
+ * @param line - Potential cue timing line.
+ * @returns Timing data, or null when the line is not a timing line.
+ */
 function parseTimingLine(line: string): ParsedTiming | null {
   const match = TIMING_LINE.exec(line);
   if (!match) return null;
@@ -76,6 +89,12 @@ function parseTimingLine(line: string): ParsedTiming | null {
   };
 }
 
+/**
+ * Parse a WebVTT timestamp into seconds.
+ *
+ * @param value - Timestamp such as 00:01:02.345 or 01:02.345.
+ * @returns Timestamp in seconds, or null for invalid input.
+ */
 function parseTimestamp(value: string): number | null {
   const short = /^(\d{2}):(\d{2})\.(\d{3})$/.exec(value);
   if (short) {
@@ -94,6 +113,12 @@ function parseTimestamp(value: string): number | null {
   return hours * 3600 + minutes * 60 + seconds + Number(full[4]) / 1000;
 }
 
+/**
+ * Parse WebVTT cue settings into a normalized settings object.
+ *
+ * @param value - Whitespace-separated settings text.
+ * @returns Parsed settings, or undefined when no settings are present.
+ */
 function parseCueSettings(value: string): CueSettings | undefined {
   const settings: CueSettings = {};
   const seen = new Set<string>();
@@ -170,6 +195,12 @@ function parseCueSettings(value: string): CueSettings | undefined {
   return Object.keys(settings).length > 0 ? settings : undefined;
 }
 
+/**
+ * Parse a VTT line position setting.
+ *
+ * @param value - Raw line setting.
+ * @returns A normalized line object, or undefined.
+ */
 function parseLinePosition(
   value: string
 ): { value: number; snapToLines: boolean } | null {
@@ -180,6 +211,12 @@ function parseLinePosition(
   return Number.isSafeInteger(line) ? { value: line, snapToLines: true } : null;
 }
 
+/**
+ * Parse a percentage setting constrained to zero through 100.
+ *
+ * @param value - Raw percentage string.
+ * @returns Parsed percentage, or null.
+ */
 function parsePercentage(value: string): number | null {
   const match = /^(?:\d+(?:\.\d+)?|\.\d+)%$/.exec(value);
   if (!match) return null;
@@ -187,6 +224,12 @@ function parsePercentage(value: string): number | null {
   return percentage >= 0 && percentage <= 100 ? percentage : null;
 }
 
+/**
+ * Parse a WebVTT line alignment token.
+ *
+ * @param value - Raw alignment token.
+ * @returns Supported alignment or undefined.
+ */
 function parseLineAlignment(
   value: string | undefined
 ): "start" | "center" | "end" | undefined {
@@ -196,6 +239,12 @@ function parseLineAlignment(
   return undefined;
 }
 
+/**
+ * Parse a WebVTT position alignment token.
+ *
+ * @param value - Raw alignment token.
+ * @returns Supported alignment or undefined.
+ */
 function parsePositionAlignment(
   value: string | undefined
 ): "line-left" | "center" | "line-right" | undefined {
@@ -205,6 +254,12 @@ function parsePositionAlignment(
   return undefined;
 }
 
+/**
+ * Test whether a value is a supported cue alignment.
+ *
+ * @param value - Candidate alignment.
+ * @returns True for a supported cue alignment.
+ */
 function isCueAlignment(
   value: string
 ): value is "start" | "center" | "end" | "left" | "right" {

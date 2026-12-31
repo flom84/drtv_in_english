@@ -15,6 +15,7 @@ import {
 import { clearCache, getCacheStats } from "../background/cache.js";
 import { getRequiredElement } from "../shared/dom.js";
 
+/** Read a required input element and validate its DOM type. */
 function $input(id: string): HTMLInputElement {
   return getRequiredElement(
     id,
@@ -22,10 +23,12 @@ function $input(id: string): HTMLInputElement {
   );
 }
 
+/** Read a required input element by ID. */
 function $(id: string): HTMLInputElement {
   return $input(id);
 }
 
+/** Read a required select element and validate its DOM type. */
 function $sel(id: string): HTMLSelectElement {
   return getRequiredElement(
     id,
@@ -33,6 +36,7 @@ function $sel(id: string): HTMLSelectElement {
   );
 }
 
+/** Read a required button element and validate its DOM type. */
 function $button(id: string): HTMLButtonElement {
   return getRequiredElement(
     id,
@@ -40,6 +44,7 @@ function $button(id: string): HTMLButtonElement {
   );
 }
 
+/** Read a required div element and validate its DOM type. */
 function $div(id: string): HTMLDivElement {
   return getRequiredElement(
     id,
@@ -47,11 +52,19 @@ function $div(id: string): HTMLDivElement {
   );
 }
 
+/**
+ * Render an action failure in the options status element.
+ *
+ * @param status - Status element.
+ * @param action - Human-readable action that failed.
+ * @param error - Error or unknown failure value.
+ */
 function showError(status: HTMLElement, action: string, error: unknown): void {
   status.classList.add("error");
   status.textContent = `${action}: ${error instanceof Error ? error.message : String(error)}`;
 }
 
+/** Populate provider options from provider presets. */
 function populateProviders(): void {
   const sel = $sel("provider");
   // Alphabetical by label, but keep the generic "OpenAI-compatible"
@@ -74,6 +87,11 @@ function populateProviders(): void {
 // carrying the previous provider's key over is never what the user wants.
 // Only fires on an explicit provider change, not on initial load, so the
 // saved key is preserved when the page opens.
+/**
+ * Apply a provider preset and clear the provider-specific API key.
+ *
+ * @param next - Newly selected provider.
+ */
 function applyPreset(next: Provider): void {
   const preset = PROVIDER_PRESETS[next];
   $("endpoint").value = preset.endpoint;
@@ -86,6 +104,12 @@ function applyPreset(next: Provider): void {
 // already in `host_permissions`, so no prompt appears for them. Once
 // granted, the background fetch to that host is CORS-exempt — no proxy
 // needed. Must run inside a user gesture (the save click).
+/**
+ * Request host permission for a custom provider endpoint.
+ *
+ * @param endpoint - Configured provider endpoint.
+ * @returns True when permission is held or granted.
+ */
 async function ensureEndpointPermission(endpoint: string): Promise<boolean> {
   let origins: string[];
   try {
@@ -108,6 +132,11 @@ async function ensureEndpointPermission(endpoint: string): Promise<boolean> {
 // Custom ("OpenAI-compatible") servers — local models in particular — often
 // don't check the key, but the field stays required. Spell out that any
 // value works there so the user isn't stuck wondering what to type.
+/**
+ * Update the API-key label for provider-specific requirements.
+ *
+ * @param provider - Selected provider.
+ */
 function setApiKeyLabel(provider: Provider): void {
   const label = document.querySelector('label[for="apiKey"]');
   if (!label) return;
@@ -119,6 +148,11 @@ function setApiKeyLabel(provider: Provider): void {
         : "API key";
 }
 
+/**
+ * Enable or disable the model field for the selected provider.
+ *
+ * @param provider - Selected provider.
+ */
 function setModelField(provider: Provider): void {
   const model = $("model");
   model.disabled = provider === "libretranslate";
@@ -127,6 +161,7 @@ function setModelField(provider: Provider): void {
   }
 }
 
+/** Initialize provider fields and options-page event handlers. */
 async function init(): Promise<void> {
   populateProviders();
   const cfg = await loadProviderConfig();
@@ -216,6 +251,7 @@ async function init(): Promise<void> {
   });
 }
 
+/** Refresh the visible translation cache entry and byte count. */
 async function refreshCacheStats(): Promise<void> {
   const el = $div("cacheStats");
   try {
@@ -230,6 +266,12 @@ async function refreshCacheStats(): Promise<void> {
   }
 }
 
+/**
+ * Format a byte count for display.
+ *
+ * @param n - Byte count.
+ * @returns Human-readable byte size.
+ */
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;

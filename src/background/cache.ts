@@ -17,6 +17,7 @@ const META_STORE = "translation-metadata";
 const VERSION = 2;
 const MAX_CACHE_ENTRIES = 100;
 
+/** Serialized translation record stored in IndexedDB. */
 export interface CacheEntry {
   key: string; // composite key — see makeKey
   episodeId: string;
@@ -28,6 +29,7 @@ export interface CacheEntry {
   createdAt: number;
 }
 
+/** Composite identity used to locate an episode translation. */
 export interface CacheIdentity {
   episodeId: string;
   sourceVttHash: string;
@@ -36,12 +38,19 @@ export interface CacheIdentity {
   endpoint: string;
 }
 
+/** Cached size metadata used for cache inspection and reconciliation. */
 interface CacheMetadata {
   key: string;
   bytes: number;
   createdAt: number;
 }
 
+/**
+ * Validate an unknown value as a complete cue array.
+ *
+ * @param value - Untrusted cached or external cue data.
+ * @returns True when every cue and optional cue setting is valid.
+ */
 export function isCueArray(value: unknown): value is Cue[] {
   return (
     Array.isArray(value) &&
@@ -63,6 +72,12 @@ export function isCueArray(value: unknown): value is Cue[] {
   );
 }
 
+/**
+ * Validate optional WebVTT cue positioning settings.
+ *
+ * @param value - Untrusted cue settings object.
+ * @returns True for a supported settings shape.
+ */
 function isCueSettings(value: unknown): value is CueSettings {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const settings = value as Record<string, unknown>;
@@ -114,6 +129,12 @@ function isCueSettings(value: unknown): value is CueSettings {
   );
 }
 
+/**
+ * Build the composite IndexedDB cache key.
+ *
+ * @param identity - Episode and provider identity.
+ * @returns Stable serialized cache key.
+ */
 function makeKey(identity: CacheIdentity): string {
   return JSON.stringify([
     identity.episodeId,
@@ -124,6 +145,7 @@ function makeKey(identity: CacheIdentity): string {
   ]);
 }
 
+/** Open the translation database and migrate cache metadata when needed. */
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, VERSION);
@@ -155,12 +177,24 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+/**
+ * Convert an aborted IndexedDB transaction into a descriptive error.
+ *
+ * @param tx - Aborted transaction.
+ * @returns Error containing the transaction failure reason.
+ */
 function transactionAbortError(tx: IDBTransaction): Error {
   return new Error(
     `IndexedDB transaction aborted: ${tx.error?.message ?? "unknown reason"}`
   );
 }
 
+/**
+ * Read a cached translation for a composite cache identity.
+ *
+ * @param identity - Episode, source, and provider identity.
+ * @returns Valid cached cues, or null on a miss or invalid record.
+ */
 export async function getCachedCues(identity: CacheIdentity): Promise<Cue[] | null> {
   const db = await openDb();
   try {
@@ -189,6 +223,13 @@ export async function getCachedCues(identity: CacheIdentity): Promise<Cue[] | nu
   }
 }
 
+/**
+ * Store a translated cue array and enforce the cache entry limit.
+ *
+ * @param identity - Episode, source, and provider identity.
+ * @param cues - Valid translated cues to store.
+ * @throws TypeError when cues are malformed.
+ */
 export async function putCachedCues(
   identity: CacheIdentity,
   cues: Cue[]
@@ -232,6 +273,11 @@ export async function putCachedCues(
   }
 }
 
+/**
+ * Return cache entry count and reconcile size metadata.
+ *
+ * @returns Entry count and serialized cue bytes.
+ */
 export async function getCacheStats(): Promise<{
   entries: number;
   bytes: number;
@@ -289,6 +335,9 @@ export async function getCacheStats(): Promise<{
   }
 }
 
+/**
+ * Remove all translations and cache metadata.
+ */
 export async function clearCache(): Promise<void> {
   const db = await openDb();
   try {
@@ -305,6 +354,12 @@ export async function clearCache(): Promise<void> {
   }
 }
 
+/**
+ * Hash an arbitrary string with SHA-256.
+ *
+ * @param input - String to hash.
+ * @returns Lowercase hexadecimal digest.
+ */
 export async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest("SHA-256", bytes);

@@ -10,6 +10,7 @@ import type { SubMode } from "../shared/types.js";
 const MARK = "data-drtv-en";
 const BUTTON_RE = /subtitle|caption|undertekst|cc\b|sprog|language/;
 
+/** Controls the extension menu attached to DR's subtitle UI. */
 export interface MenuController {
   setSelection(mode: SubMode): void;
   setTopPosition(top: boolean): void;
@@ -17,6 +18,7 @@ export interface MenuController {
   destroy(): void;
 }
 
+/** Callbacks and lifecycle options used when attaching the menu. */
 export interface MenuOptions {
   onPick: (mode: SubMode) => void;
   onTogglePosition: (top: boolean) => void;
@@ -24,6 +26,7 @@ export interface MenuOptions {
   signal?: AbortSignal;
 }
 
+/** State passed when opening the three-way menu. */
 interface OpenMenuOptions {
   currentSelection: SubMode;
   currentTopPosition: boolean;
@@ -31,6 +34,7 @@ interface OpenMenuOptions {
   onTogglePosition: (top: boolean) => void;
 }
 
+/** State and callbacks passed to the fallback EN pill. */
 interface FallbackPillOptions {
   onPick: (mode: SubMode) => void;
   onTogglePosition: (top: boolean) => void;
@@ -43,6 +47,12 @@ interface FallbackPillOptions {
 // unmodified so DR's own handler runs.
 let bypassNext = false;
 
+/**
+ * Attach the subtitle menu to DR's existing button or a fallback pill.
+ *
+ * @param opts - Menu callbacks and lifecycle signal.
+ * @returns Resolved menu controller.
+ */
 export function attachMenu(opts: MenuOptions): Promise<MenuController> {
   ensureStyles();
   return new Promise((resolve) => {
@@ -210,6 +220,7 @@ const NOOP_MENU: MenuController = {
   destroy() {},
 };
 
+/** Find an unhooked DR subtitle button in the page DOM. */
 function findSubtitleButton(): HTMLElement | null {
   const all = document.querySelectorAll<HTMLElement>("button, [role='button']");
   for (const el of all) {
@@ -219,6 +230,12 @@ function findSubtitleButton(): HTMLElement | null {
   return null;
 }
 
+/**
+ * Test whether an element looks like DR's subtitle button.
+ *
+ * @param el - Candidate element.
+ * @returns True when accessible label or class matches subtitle controls.
+ */
 function isSubtitleButton(el: HTMLElement): boolean {
   const aria = (el.getAttribute("aria-label") || "").toLowerCase();
   const rawCls: unknown = el.className;
@@ -229,6 +246,7 @@ function isSubtitleButton(el: HTMLElement): boolean {
 }
 
 let openEl: HTMLElement | null = null;
+/** Remove the currently open extension menu, if present. */
 function closeMenu() {
   if (openEl) {
     openEl.remove();
@@ -236,6 +254,12 @@ function closeMenu() {
   }
 }
 
+/**
+ * Open the three-way subtitle menu below a reference element.
+ *
+ * @param anchor - Element used for menu positioning.
+ * @param options - Current selection and callbacks.
+ */
 function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
   closeMenu();
   const menu = document.createElement("div");
@@ -297,6 +321,13 @@ function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
   }, 0);
 }
 
+/**
+ * Insert the fallback EN pill beside a subtitle control.
+ *
+ * @param reference - Element to place the pill after.
+ * @param options - Pill state and callbacks.
+ * @returns Newly inserted pill element.
+ */
 function insertPill(reference: HTMLElement, options: FallbackPillOptions): HTMLElement {
   const pill = document.createElement("button");
   pill.setAttribute(MARK, "pill");
@@ -325,6 +356,7 @@ function insertPill(reference: HTMLElement, options: FallbackPillOptions): HTMLE
   return pill;
 }
 
+/** Install the menu stylesheet once per page. */
 function ensureStyles() {
   if (document.getElementById("drtv-en-style")) return;
   const style = document.createElement("style");

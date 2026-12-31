@@ -14,6 +14,7 @@
 //
 // We keep all observed playlists and pick the "Dansk" one at job time.
 
+/** Subtitle URLs observed for one browser tab. */
 export interface TabSubs {
   masterUrl?: string;
   playlists: Set<string>;
@@ -22,6 +23,12 @@ export interface TabSubs {
 
 const byTab = new Map<number, TabSubs>();
 
+/**
+ * Return or initialize observed subtitle state for a tab.
+ *
+ * @param tabId - Browser tab identifier.
+ * @returns Mutable subtitle URL state.
+ */
 function ensure(tabId: number): TabSubs {
   let s = byTab.get(tabId);
   if (!s) {
@@ -33,6 +40,12 @@ function ensure(tabId: number): TabSubs {
 
 const SEGMENT_RE = /^(.*\/subtitles\/[^/]+\/)segment_\d+\.vtt(\?|#|$)/i;
 
+/**
+ * Classify and record an observed subtitle or manifest URL.
+ *
+ * @param tabId - Browser tab identifier.
+ * @param url - Observed URL.
+ */
 export function setVttUrlForTab(tabId: number, url: string): void {
   const s = ensure(tabId);
   if (/\/master[^/]*\.m3u8/i.test(url)) {
@@ -57,6 +70,12 @@ export function setVttUrlForTab(tabId: number, url: string): void {
 // walking up to the episode root. Used when the sniffer missed the
 // master itself (it can race with our content-script injection at
 // page load).
+/**
+ * Derive a master manifest URL from observed subtitle URLs.
+ *
+ * @param subs - Observed tab subtitle state.
+ * @returns Absolute master URL, or undefined when it cannot be derived.
+ */
 export function deriveMasterUrl(subs: TabSubs): string | undefined {
   if (subs.masterUrl) return subs.masterUrl;
   const sample =
@@ -79,10 +98,22 @@ export function deriveMasterUrl(subs: TabSubs): string | undefined {
   }
 }
 
+/**
+ * Read observed subtitle state for a tab.
+ *
+ * @param tabId - Browser tab identifier.
+ * @returns Subtitle state, or undefined for an unseen tab.
+ */
 export function getSubsForTab(tabId: number): TabSubs | undefined {
   return byTab.get(tabId);
 }
 
+/**
+ * Choose a Danish playlist using DR URL naming heuristics.
+ *
+ * @param subs - Observed tab subtitle state.
+ * @returns Preferred playlist URL, or undefined.
+ */
 export function chooseBestPlaylist(subs: TabSubs): string | undefined {
   // The "Dansk" track URL contains "HardOfHearing" in DR's naming.
   for (const p of subs.playlists) {
@@ -106,10 +137,16 @@ export function chooseBestPlaylist(subs: TabSubs): string | undefined {
   return undefined;
 }
 
+/**
+ * Remove all observed subtitle state for a tab.
+ *
+ * @param tabId - Browser tab identifier.
+ */
 export function clearVttForTab(tabId: number): void {
   byTab.delete(tabId);
 }
 
+/** Install webRequest fallback and tab cleanup listeners for subtitle sniffing. */
 export function installVttSniffer(): void {
   // Best-effort webRequest fallback. Requires host permissions granted
   // by the user; if Firefox hasn't been told to enable them, this

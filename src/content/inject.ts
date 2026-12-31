@@ -18,6 +18,11 @@
   const VTT_RE =
     /\.vtt(\?|#|$)|\.webvtt(\?|#|$)|\/subtitles\/[^?#]*\.m3u8(\?|#|$)|\/master[^/]*\.m3u8(\?|#|$)/i;
 
+  /**
+   * Relay an observed subtitle URL to the isolated content world.
+   *
+   * @param url - Observed subtitle or manifest URL.
+   */
   const post = (url: string) => {
     try {
       window.postMessage(
