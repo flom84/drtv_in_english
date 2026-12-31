@@ -65,6 +65,48 @@ test("cache key separates providers and endpoints", async () => {
   );
 });
 
+test("cache keys remain distinct when fields contain separators", async () => {
+  await clearCache();
+  await putCachedCues(
+    "episode|1",
+    "hash",
+    "provider",
+    "model",
+    "endpoint",
+    [{ start: 0, end: 1, text: "First" }],
+  );
+  await putCachedCues(
+    "episode",
+    "1|hash",
+    "provider",
+    "model",
+    "endpoint",
+    [{ start: 0, end: 1, text: "Second" }],
+  );
+
+  assert.deepEqual(
+    await getCachedCues(
+      "episode|1",
+      "hash",
+      "provider",
+      "model",
+      "endpoint",
+    ),
+    [{ start: 0, end: 1, text: "First" }],
+  );
+  assert.deepEqual(
+    await getCachedCues(
+      "episode",
+      "1|hash",
+      "provider",
+      "model",
+      "endpoint",
+    ),
+    [{ start: 0, end: 1, text: "Second" }],
+  );
+  assert.equal((await getCacheStats()).entries, 2);
+});
+
 test("cache stats backfill metadata for legacy entries", async () => {
   await clearCache();
   const db = await new Promise<IDBDatabase>((resolve, reject) => {

@@ -59,7 +59,7 @@ function makeKey(
   model: string,
   endpoint: string,
 ): string {
-  return `${episodeId}|${hash}|${provider}|${model}|${endpoint}`;
+  return JSON.stringify([episodeId, hash, provider, model, endpoint]);
 }
 
 function openDb(): Promise<IDBDatabase> {
