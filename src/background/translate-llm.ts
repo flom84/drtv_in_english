@@ -224,12 +224,12 @@ export async function translateWithLLM(
       currentConcurrency,
       pendingBatchIndices,
     );
-    if (result.success || currentConcurrency === 1) {
-      let remainingFailures = result.failedBatchIndices;
-      if (currentConcurrency === 1 && remainingFailures.length > 0) {
-        const retry = await attemptWithConcurrency(1, remainingFailures);
-        remainingFailures = retry.failedBatchIndices;
-      }
+    if (result.failedBatchIndices.length === 0) {
+      return { total: emitted, complete: !opts.signal?.aborted };
+    }
+    if (currentConcurrency === 1) {
+      const retry = await attemptWithConcurrency(1, result.failedBatchIndices);
+      const remainingFailures = retry.failedBatchIndices;
       if (remainingFailures.length > 0) complete = false;
       for (const batchIndex of remainingFailures) {
         const fallbackCues = batches[batchIndex]!.targetIndices.map(

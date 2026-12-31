@@ -180,6 +180,69 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
   );
 });
 
+test("translateWithLLM retries a failed batch at lower concurrency", async () => {
+  (globalThis as any).chrome = {
+    storage: {
+      local: {
+        get: async () => ({}),
+        set: async () => {},
+      },
+    },
+  };
+  let calls = 0;
+  let retrySucceeded = false;
+  globalThis.fetch = (async (_input, init) => {
+    calls++;
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      messages?: Array<{ content?: string }>;
+    };
+    const prompt = body.messages?.[1]?.content ?? "";
+    if (prompt.includes("Two") && !retrySucceeded) {
+      retrySucceeded = true;
+      return new Response("temporary failure", { status: 500 });
+    }
+    if (prompt.includes("One")) {
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"translations":{"0":"One EN"}}' } }],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: '{"translations":{"1":"Two EN"}}' } }],
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  const emitted: Cue[][] = [];
+  const result = await translateWithLLM(
+    [
+      { start: 0, end: 1, text: "One" },
+      { start: 1, end: 2, text: "Two" },
+    ],
+    {
+      provider: "openai-compatible",
+      endpoint: "https://example.test/chat",
+      apiKey: "key",
+      model: "test-model",
+      batchSize: 1,
+      contextWindow: 0,
+      maxParallel: 2,
+    },
+    { onBatch: (batch) => emitted.push(batch) },
+  );
+
+  assert.equal(result.complete, true);
+  assert.ok(calls >= 3);
+  assert.deepEqual(
+    emitted.flat().map((cue) => cue.text),
+    ["One EN", "Two EN"],
+  );
+});
+
 test("translateWithLLM respects an already-aborted signal", async () => {
   (globalThis as any).chrome = {
     storage: {
