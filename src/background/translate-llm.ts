@@ -236,8 +236,7 @@ async function attemptBatches(
         const translatedCues = targetIndices.map((index) => {
           const cue = context.cues[index]!;
           return {
-            start: cue.start,
-            end: cue.end,
+            ...cue,
             text: translations.get(index)?.trim() || cue.text,
           };
         });

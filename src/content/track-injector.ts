@@ -4,13 +4,40 @@
 // the manager guards against double-creating the track when the menu
 // is clicked repeatedly. ensureTrack() is the only entry point.
 
-import type { Cue, SubMode } from "../shared/types.js";
+import type { Cue, CueSettings, SubMode } from "../shared/types.js";
 
 const LABEL = "English (DRTV in English)";
 const MARK = "data-drtv-en-track";
 
-function cueKey(start: number, end: number, text: string): string {
-  return `${start.toFixed(3)}|${end.toFixed(3)}|${text}`;
+function cueKey(cue: Cue): string {
+  const settings = cue.settings;
+  return JSON.stringify([
+    cue.start.toFixed(3),
+    cue.end.toFixed(3),
+    cue.id ?? "",
+    cue.text,
+    settings?.vertical ?? "",
+    settings?.line?.align ?? "center",
+    settings?.position?.value ?? 50,
+    settings?.position?.align ?? "auto",
+    settings?.size ?? 100,
+    settings?.align ?? "center",
+  ]);
+}
+
+function nativeCueKey(cue: VTTCue): string {
+  return JSON.stringify([
+    cue.startTime.toFixed(3),
+    cue.endTime.toFixed(3),
+    cue.id,
+    cue.text,
+    cue.vertical,
+    cue.lineAlign,
+    cue.position,
+    cue.positionAlign,
+    cue.size,
+    cue.align,
+  ]);
 }
 
 export class TrackManager {
@@ -71,17 +98,19 @@ export class TrackManager {
     for (let i = 0; i < cues.length; i++) {
       const cue = cues[i];
       if (!(cue instanceof VTTCue)) continue;
-      this.existingCueKeys.add(cueKey(cue.startTime, cue.endTime, cue.text));
+      this.existingCueKeys.add(nativeCueKey(cue));
     }
   }
 
   addCues(cues: Cue[]): void {
     const track = this.ensureTrack();
     for (const c of cues) {
-      const key = cueKey(c.start, c.end, c.text);
+      const key = cueKey(c);
       if (this.existingCueKeys.has(key)) continue;
       try {
         const vtt = new VTTCue(c.start, c.end, c.text);
+        vtt.id = c.id ?? "";
+        this.applyCueSettings(vtt, c.settings);
         this.positionCue(vtt);
         track.addCue(vtt);
         this.existingCueKeys.add(key);
@@ -89,6 +118,24 @@ export class TrackManager {
         console.warn("[drtv-en/content] addCue failed", err, c);
       }
     }
+  }
+
+  private applyCueSettings(cue: VTTCue, settings: CueSettings | undefined): void {
+    if (!settings) return;
+    if (settings.vertical) cue.vertical = settings.vertical;
+    if (settings.line) {
+      cue.line = settings.line.value;
+      cue.snapToLines = settings.line.snapToLines;
+      if (settings.line.align) cue.lineAlign = settings.line.align;
+    }
+    if (settings.position) {
+      cue.position = settings.position.value;
+      if (settings.position.align) {
+        cue.positionAlign = settings.position.align;
+      }
+    }
+    if (settings.size !== undefined) cue.size = settings.size;
+    if (settings.align) cue.align = settings.align;
   }
 
   clear(): void {

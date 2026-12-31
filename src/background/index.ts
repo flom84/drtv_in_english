@@ -204,7 +204,17 @@ async function runJob(
     // provider/model skips the LLM entirely. Hash includes timings so
     // any subtitle re-issue from DR invalidates the entry.
     const sourceHash = await sha256Hex(
-      cues.map((c) => `${c.start}|${c.end}|${c.text}`).join("\n")
+      cues
+        .map((cue) =>
+          JSON.stringify([
+            cue.start,
+            cue.end,
+            cue.id ?? null,
+            cue.settings ?? null,
+            cue.vttText ?? cue.text,
+          ])
+        )
+        .join("\n")
     );
     const cached = await getCachedCues({
       episodeId,

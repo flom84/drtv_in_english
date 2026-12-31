@@ -9,7 +9,7 @@
 // chrome.storage.local has a 10MB quota; translations easily exceed
 // that. IDB has no fixed quota.
 
-import type { Cue } from "../shared/types.js";
+import type { Cue, CueSettings } from "../shared/types.js";
 
 const DB_NAME = "drtv-en-translations";
 const STORE = "translations";
@@ -54,9 +54,63 @@ export function isCueArray(value: unknown): value is Cue[] {
         typeof candidate.end === "number" &&
         Number.isFinite(candidate.end) &&
         candidate.end >= candidate.start &&
-        typeof candidate.text === "string"
+        typeof candidate.text === "string" &&
+        (candidate.id === undefined || typeof candidate.id === "string") &&
+        (candidate.vttText === undefined || typeof candidate.vttText === "string") &&
+        (candidate.settings === undefined || isCueSettings(candidate.settings))
       );
     })
+  );
+}
+
+function isCueSettings(value: unknown): value is CueSettings {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const settings = value as Record<string, unknown>;
+  const line = settings.line;
+  const position = settings.position;
+
+  return (
+    (settings.vertical === undefined ||
+      settings.vertical === "rl" ||
+      settings.vertical === "lr") &&
+    (line === undefined ||
+      (typeof line === "object" &&
+        line !== null &&
+        !Array.isArray(line) &&
+        "value" in line &&
+        typeof line.value === "number" &&
+        Number.isFinite(line.value) &&
+        "snapToLines" in line &&
+        typeof line.snapToLines === "boolean" &&
+        (!("align" in line) ||
+          line.align === "start" ||
+          line.align === "center" ||
+          line.align === "end"))) &&
+    (position === undefined ||
+      (typeof position === "object" &&
+        position !== null &&
+        !Array.isArray(position) &&
+        "value" in position &&
+        typeof position.value === "number" &&
+        Number.isFinite(position.value) &&
+        position.value >= 0 &&
+        position.value <= 100 &&
+        (!("align" in position) ||
+          position.align === "line-left" ||
+          position.align === "center" ||
+          position.align === "line-right"))) &&
+    (settings.size === undefined ||
+      (typeof settings.size === "number" &&
+        Number.isFinite(settings.size) &&
+        settings.size >= 0 &&
+        settings.size <= 100)) &&
+    (settings.align === undefined ||
+      settings.align === "start" ||
+      settings.align === "center" ||
+      settings.align === "end" ||
+      settings.align === "left" ||
+      settings.align === "right") &&
+    (settings.region === undefined || typeof settings.region === "string")
   );
 }
 

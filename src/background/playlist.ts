@@ -85,7 +85,13 @@ export async function fetchCuesFromPlaylist(
   const seen = new Set<string>();
   for (const body of results) {
     for (const cue of parseVtt(body)) {
-      const key = `${cue.start.toFixed(3)}|${cue.text}`;
+      const key = JSON.stringify([
+        cue.start,
+        cue.end,
+        cue.id ?? null,
+        cue.settings ?? null,
+        cue.vttText ?? cue.text,
+      ]);
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(cue);

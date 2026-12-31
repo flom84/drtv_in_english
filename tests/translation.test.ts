@@ -49,6 +49,30 @@ test("parseTranslations accepts only requested integer cue ids", () => {
 
 test("isCueArray rejects malformed cache entries", () => {
   assert.equal(isCueArray([{ start: 0, end: 1.2, text: "Hello" }]), true);
+  assert.equal(
+    isCueArray([
+      {
+        start: 0,
+        end: 1.2,
+        text: "Hello",
+        id: "cue-1",
+        settings: { position: { value: 40, align: "center" } },
+        vttText: "<i>Hello</i>",
+      },
+    ]),
+    true
+  );
+  assert.equal(
+    isCueArray([
+      {
+        start: 0,
+        end: 1.2,
+        text: "Hello",
+        settings: { align: "middle" },
+      },
+    ]),
+    false
+  );
   assert.equal(isCueArray([{ start: 1, end: 0.5, text: "Bad timings" }]), false);
   assert.equal(isCueArray([{ start: 0, end: 1, text: 42 }]), false);
 });
@@ -121,7 +145,14 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
   const emitted: Cue[][] = [];
   const result = await translateWithLLM(
     [
-      { start: 0, end: 1, text: "One" },
+      {
+        start: 0,
+        end: 1,
+        text: "One",
+        id: "cue-1",
+        settings: { position: { value: 35, align: "center" } },
+        vttText: "<i>One</i>",
+      },
       { start: 1, end: 2, text: "Two" },
     ],
     {
@@ -138,7 +169,14 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
 
   assert.deepEqual(result, { total: 2, complete: true });
   assert.deepEqual(emitted.flat(), [
-    { start: 0, end: 1, text: "One EN" },
+    {
+      start: 0,
+      end: 1,
+      text: "One EN",
+      id: "cue-1",
+      settings: { position: { value: 35, align: "center" } },
+      vttText: "<i>One</i>",
+    },
     { start: 1, end: 2, text: "Two EN" },
   ]);
 });
