@@ -205,7 +205,7 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
   ]);
 });
 
-test("translateWithLLM marks missing or failed batches incomplete", async () => {
+test("translateWithLLM does not emit source cues when translation batches fail", async () => {
   globals.chrome = {
     storage: {
       local: {
@@ -241,11 +241,44 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
   );
 
   assert.equal(result.complete, false);
-  assert.equal(result.total, 2);
-  assert.deepEqual(
-    emitted.flat().map((cue) => cue.text),
-    ["<b>One</b>", "Two"]
+  assert.equal(result.total, 0);
+  assert.deepEqual(emitted, []);
+});
+
+test("translateWithLLM rejects translations that lose WebVTT markers", async () => {
+  globals.chrome = {
+    storage: {
+      local: {
+        get: async () => ({}),
+        set: async () => {},
+      },
+    },
+  };
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        choices: [{ message: { content: '{"translations":{"0":"Translated"}}' } }],
+      }),
+      { status: 200 }
+    )) as typeof fetch;
+
+  const emitted: Cue[][] = [];
+  const result = await translateWithLLM(
+    [{ start: 0, end: 1, text: "One", vttText: "<b>One</b>" }],
+    {
+      provider: "openai-compatible",
+      endpoint: "https://example.test/chat",
+      apiKey: "key",
+      model: "test-model",
+      batchSize: 1,
+      contextWindow: 0,
+      maxParallel: 1,
+    },
+    { onBatch: (batch) => emitted.push(batch) }
   );
+
+  assert.deepEqual(result, { total: 0, complete: false });
+  assert.deepEqual(emitted, []);
 });
 
 test("translateWithLLM retries a failed batch at lower concurrency", async () => {

@@ -142,14 +142,6 @@ async function runBatchPlan(
     if (context.currentConcurrency === 1) {
       const retry = await attemptBatches(context, 1, result.failedBatchIndices);
       emitted += retry.emitted;
-      for (const batchIndex of retry.failedBatchIndices) {
-        const fallbackCues = context.batches[batchIndex]!.targetIndices.map((index) => {
-          const cue = context.cues[index]!;
-          return { ...cue, text: cue.vttText ?? cue.text };
-        });
-        emitted += fallbackCues.length;
-        context.opts.onBatch(fallbackCues);
-      }
       return {
         total: emitted,
         complete:
@@ -220,42 +212,30 @@ async function attemptBatches(
         if (batchIndex === undefined) return;
         const { targetIndices, userPrompt } = context.batches[batchIndex]!;
         roundTotal++;
-        let translations: Map<number, string> | null;
         try {
-          translations = await runBatch(
+          const translations = await runBatch(
             context.cfg,
             userPrompt,
             targetIndices,
             context.cues,
             context.opts.signal
           );
+          if (context.opts.signal?.aborted) continue;
+          const translatedCues = targetIndices.map((index) => {
+            const cue = context.cues[index]!;
+            const text = translations.get(index);
+            if (!text) {
+              throw new Error(`translation response missing cue id: ${index}`);
+            }
+            return { ...cue, text };
+          });
+          emitted += translatedCues.length;
+          context.opts.onBatch(translatedCues);
         } catch (error) {
           console.warn("[drtv-en/bg] batch failed", targetIndices, error);
           roundFailures++;
           failedBatchIndices.add(batchIndex);
-          translations = null;
         }
-        if (context.opts.signal?.aborted || translations === null) continue;
-        const translatedCues = targetIndices.map((index) => {
-          const cue = context.cues[index]!;
-          const sourceText = cue.vttText ?? cue.text;
-          const translatedText = translations.get(index)?.trim();
-          if (!translatedText) return { ...cue, text: sourceText };
-          const encodedText = encodeVttText(sourceText, index);
-          const text = restoreVttText(translatedText, encodedText);
-          if (text === null) {
-            console.warn(
-              "[drtv-en/bg] translation changed WebVTT markers; using original cue",
-              index
-            );
-          }
-          return {
-            ...cue,
-            text: text ?? sourceText,
-          };
-        });
-        emitted += translatedCues.length;
-        context.opts.onBatch(translatedCues);
       }
     }
   );
@@ -380,6 +360,15 @@ async function runBatch(
   const missing = targetIndices.filter((idx) => !translations.get(idx)?.trim());
   if (missing.length > 0) {
     throw new Error(`translation response missing cue ids: ${missing.join(", ")}`);
+  }
+  for (const index of targetIndices) {
+    const encoded = encodeVttText(cues[index]!.vttText ?? cues[index]!.text, index);
+    const translated = translations.get(index)!;
+    const restored = restoreVttText(translated, encoded);
+    if (restored === null) {
+      throw new Error(`translation response changed WebVTT markers for cue ${index}`);
+    }
+    translations.set(index, restored);
   }
   return translations;
 }

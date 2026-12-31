@@ -20,6 +20,8 @@ import { getCachedCues, putCachedCues, sha256Hex } from "./cache.js";
 
 installVttSniffer();
 
+const TRANSLATION_CACHE_VERSION = 2;
+
 chrome.action?.onClicked.addListener(() => {
   void chrome.runtime.openOptionsPage();
 });
@@ -201,20 +203,19 @@ async function runJob(
     }
 
     // Cache lookup — re-watching the same episode with the same
-    // provider/model skips the LLM entirely. Hash includes timings so
-    // any subtitle re-issue from DR invalidates the entry.
+    // provider/model skips the LLM entirely. Cue metadata and the
+    // pipeline version invalidate stale or incompatible translations.
     const sourceHash = await sha256Hex(
-      cues
-        .map((cue) =>
-          JSON.stringify([
-            cue.start,
-            cue.end,
-            cue.id ?? null,
-            cue.settings ?? null,
-            cue.vttText ?? cue.text,
-          ])
-        )
-        .join("\n")
+      JSON.stringify([
+        TRANSLATION_CACHE_VERSION,
+        cues.map((cue) => [
+          cue.start,
+          cue.end,
+          cue.id ?? null,
+          cue.settings ?? null,
+          cue.vttText ?? cue.text,
+        ]),
+      ])
     );
     const cached = await getCachedCues({
       episodeId,
@@ -257,19 +258,26 @@ async function runJob(
       translatedCount: translated.length,
       aborted: abort.signal.aborted,
     });
-    if (result.complete && !abort.signal.aborted && translated.length > 0) {
-      translated.sort((a, b) => a.start - b.start);
-      void putCachedCues(
-        {
-          episodeId,
-          sourceVttHash: sourceHash,
-          provider: cfg.provider,
-          model: cfg.model,
-          endpoint: cfg.endpoint,
-        },
-        translated
-      ).catch((err) => console.warn("[drtv-en/bg] cache save failed", err));
+    if (abort.signal.aborted) return;
+    if (!result.complete || translated.length === 0) {
+      send({
+        type: "error",
+        message:
+          "Translation failed for some subtitles. Check the provider settings and retry.",
+      });
+      return;
     }
+    translated.sort((a, b) => a.start - b.start);
+    void putCachedCues(
+      {
+        episodeId,
+        sourceVttHash: sourceHash,
+        provider: cfg.provider,
+        model: cfg.model,
+        endpoint: cfg.endpoint,
+      },
+      translated
+    ).catch((err) => console.warn("[drtv-en/bg] cache save failed", err));
     send({ type: "done", total: result.total });
   } catch (err) {
     if (abort.signal.aborted) return;
