@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 
 test("invalidated extension context stops reconnecting", async () => {
@@ -45,7 +46,7 @@ test("invalidated extension context stops reconnecting", async () => {
       runtime: {
         connect() {
           connectCalls++;
-          throw new Error("Extension context invalidated");
+          throw runInNewContext('new Error("Extension context invalidated.")');
         },
       },
     },

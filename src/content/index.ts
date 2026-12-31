@@ -215,9 +215,15 @@ function connectPort(s: EpisodeState): void {
 }
 
 function isInvalidatedContext(error: unknown): boolean {
-  return (
-    error instanceof Error && error.message.includes(EXTENSION_CONTEXT_INVALIDATED)
-  );
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("message" in error) ||
+    typeof error.message !== "string"
+  ) {
+    return false;
+  }
+  return error.message.includes(EXTENSION_CONTEXT_INVALIDATED);
 }
 
 function startStallWatchdog(s: EpisodeState): void {
