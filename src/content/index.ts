@@ -46,9 +46,12 @@ interface EpisodeState {
 // are working, so we don't want to nag them with a "retry" message just
 // because one batch took a while.
 const STALL_HINT_MS = 60_000;
+const EXTENSION_CONTEXT_INVALIDATED = "Extension context invalidated";
 
 let state: EpisodeState | null = null;
 let navigationEpoch = 0;
+let extensionContextInvalidated = false;
+let urlWatchTimer: ReturnType<typeof setInterval> | null = null;
 let statusEl: HTMLElement | null = null;
 let statusTextEl: HTMLElement | null = null;
 const NOOP_MENU: MenuController = {
@@ -162,7 +165,7 @@ function teardownEpisode(reason: string): void {
 }
 
 function connectPort(s: EpisodeState): void {
-  if (s.destroyed || state !== s) return;
+  if (extensionContextInvalidated || s.destroyed || state !== s) return;
   try {
     const port = chrome.runtime.connect({ name: PORT_NAME });
     s.port = port;
@@ -190,6 +193,16 @@ function connectPort(s: EpisodeState): void {
       });
     }
   } catch (err) {
+    if (isInvalidatedContext(err)) {
+      console.warn(TAG, "extension context invalidated; stopping reconnects");
+      extensionContextInvalidated = true;
+      if (urlWatchTimer !== null) {
+        clearInterval(urlWatchTimer);
+        urlWatchTimer = null;
+      }
+      teardownEpisode("extension-context-invalidated");
+      return;
+    }
     console.warn(TAG, "port connect failed", err);
     s.port = null;
     if (state === s && !s.destroyed && s.reconnectTimer === null) {
@@ -199,6 +212,12 @@ function connectPort(s: EpisodeState): void {
       }, 500);
     }
   }
+}
+
+function isInvalidatedContext(error: unknown): boolean {
+  return (
+    error instanceof Error && error.message.includes(EXTENSION_CONTEXT_INVALIDATED)
+  );
 }
 
 function startStallWatchdog(s: EpisodeState): void {
@@ -425,7 +444,7 @@ function waitForVideo(timeoutMs = 30_000): Promise<HTMLVideoElement | null> {
 // per-tab job.
 function watchUrl(): void {
   let lastUrl = location.href;
-  setInterval(() => {
+  urlWatchTimer = setInterval(() => {
     if (location.href === lastUrl) return;
     lastUrl = location.href;
     const nextId = extractEpisodeId(location.href);
