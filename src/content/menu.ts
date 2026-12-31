@@ -24,6 +24,20 @@ export interface MenuOptions {
   signal?: AbortSignal;
 }
 
+interface OpenMenuOptions {
+  currentSelection: SubMode;
+  currentTopPosition: boolean;
+  onPick: (mode: SubMode) => void;
+  onTogglePosition: (top: boolean) => void;
+}
+
+interface FallbackPillOptions {
+  onPick: (mode: SubMode) => void;
+  onTogglePosition: (top: boolean) => void;
+  getCurrentSelection: () => SubMode;
+  getCurrentTopPosition: () => boolean;
+}
+
 // Bypass flag for synthetic clicks we dispatch on DR's button. The
 // capture-phase interceptor checks this and lets the event through
 // unmodified so DR's own handler runs.
@@ -71,19 +85,18 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        openMenu(
-          btn,
+        openMenu(btn, {
           currentSelection,
-          currentTop,
-          (mode) => {
+          currentTopPosition: currentTop,
+          onPick: (mode) => {
             currentSelection = mode;
             opts.onPick(mode);
           },
-          (top) => {
+          onTogglePosition: (top) => {
             currentTop = top;
             opts.onTogglePosition(top);
           },
-        );
+        });
       };
       btn.addEventListener("click", onClick, true);
       console.log("[drtv-en/content] hooked DR subtitle button");
@@ -132,19 +145,18 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
         finish(NOOP_MENU);
         return;
       }
-      const pill = insertPill(
-        candidate,
-        (mode) => {
+      const pill = insertPill(candidate, {
+        onPick: (mode) => {
           currentSelection = mode;
           opts.onPick(mode);
         },
-        (top) => {
+        onTogglePosition: (top) => {
           currentTop = top;
           opts.onTogglePosition(top);
         },
-        () => currentSelection,
-        () => currentTop,
-      );
+        getCurrentSelection: () => currentSelection,
+        getCurrentTopPosition: () => currentTop,
+      });
       controller = {
         setSelection(mode) {
           currentSelection = mode;
@@ -194,13 +206,7 @@ function closeMenu() {
   }
 }
 
-function openMenu(
-  anchor: HTMLElement,
-  current: SubMode,
-  currentTop: boolean,
-  onPick: (mode: SubMode) => void,
-  onTogglePosition: (top: boolean) => void,
-) {
+function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
   closeMenu();
   const menu = document.createElement("div");
   menu.className = "drtv-en-menu";
@@ -214,10 +220,13 @@ function openMenu(
     const item = document.createElement("button");
     item.type = "button";
     item.textContent = label;
-    item.setAttribute("aria-checked", String(key === current));
+    item.setAttribute(
+      "aria-checked",
+      String(key === options.currentSelection),
+    );
     item.addEventListener("click", (e) => {
       e.stopPropagation();
-      onPick(key);
+      options.onPick(key);
       closeMenu();
     });
     menu.appendChild(item);
@@ -230,14 +239,14 @@ function openMenu(
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "drtv-en-toggle";
-  toggle.textContent = currentTop
+  toggle.textContent = options.currentTopPosition
     ? "Move subs to bottom"
     : "Move subs to top";
   toggle.title =
     "Use this if Danish subtitles are baked into the video and overlap with the English ones";
   toggle.addEventListener("click", (e) => {
     e.stopPropagation();
-    onTogglePosition(!currentTop);
+    options.onTogglePosition(!options.currentTopPosition);
     closeMenu();
   });
   menu.appendChild(toggle);
@@ -262,10 +271,7 @@ function openMenu(
 
 function insertPill(
   reference: HTMLElement,
-  onPick: (mode: SubMode) => void,
-  onTogglePosition: (top: boolean) => void,
-  getCurrent: () => SubMode,
-  getCurrentTop: () => boolean,
+  options: FallbackPillOptions,
 ): HTMLElement {
   const pill = document.createElement("button");
   pill.setAttribute(MARK, "pill");
@@ -283,7 +289,12 @@ function insertPill(
   });
   pill.addEventListener("click", (e) => {
     e.stopPropagation();
-    openMenu(pill, getCurrent(), getCurrentTop(), onPick, onTogglePosition);
+    openMenu(pill, {
+      currentSelection: options.getCurrentSelection(),
+      currentTopPosition: options.getCurrentTopPosition(),
+      onPick: options.onPick,
+      onTogglePosition: options.onTogglePosition,
+    });
   });
   reference.insertAdjacentElement("afterend", pill);
   return pill;
