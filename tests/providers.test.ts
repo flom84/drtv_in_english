@@ -6,8 +6,8 @@ import {
   callChatCompletions,
   callLibreTranslate,
   callOpenAIResponses,
-  type ProviderConfig,
 } from "../src/background/translate-llm.ts";
+import type { ProviderConfig } from "../src/shared/storage.ts";
 import type { Cue } from "../src/shared/types.ts";
 
 const base: ProviderConfig = {

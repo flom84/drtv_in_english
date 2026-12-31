@@ -8,11 +8,13 @@
     "watch": "node build.mjs --watch",
     "package": "node build.mjs --package",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/**/*.test.ts",
+    "test": "tsc --noEmit -p tsconfig.test.json && tsx --test tests/**/*.test.ts",
     "test:coverage": "node --import tsx --experimental-test-coverage --test 'tests/**/*.test.ts'"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.15.30",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",

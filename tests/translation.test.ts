@@ -140,8 +140,7 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
   (globalThis as any).chrome = {
     storage: {
       local: {
-        get: async () => ({},
-        ),
+        get: async () => ({}),
         set: async () => {},
       },
     },

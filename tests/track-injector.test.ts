@@ -40,8 +40,8 @@ test("English cues default to the top position", async () => {
   manager.addCues([{ start: 1, end: 2, text: "Top English subtitle" }]);
 
   assert.equal(cues.length, 1);
-  assert.equal(cues[0].snapToLines, false);
-  assert.equal(cues[0].line, 12);
+  assert.equal(cues[0]?.snapToLines, false);
+  assert.equal(cues[0]?.line, 12);
 });
 
 test("English cues can still be moved to the bottom", async () => {
@@ -67,5 +67,5 @@ test("English cues can still be moved to the bottom", async () => {
   manager.addCues([{ start: 1, end: 2, text: "Bottom English subtitle" }]);
 
   assert.equal(cues.length, 1);
-  assert.equal(cues[0].line, 88);
+  assert.equal(cues[0]?.line, 88);
 });
