@@ -46,41 +46,99 @@ let bypassNext = false;
 export function attachMenu(opts: MenuOptions): Promise<MenuController> {
   ensureStyles();
   return new Promise((resolve) => {
-    let controller: MenuController | null = null;
     let currentSelection: SubMode = "off";
     let currentTop = opts.initialTopPosition;
     let drButton: HTMLElement | null = null;
+    let clickHandler: ((event: MouseEvent) => void) | null = null;
     let observer: MutationObserver | null = null;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackPill: HTMLElement | null = null;
     let settled = false;
+    let destroyed = false;
+    let onAbort: () => void = () => {};
 
-    const finish = (next: MenuController): void => {
-      if (settled) {
-        next.destroy();
-        return;
-      }
-      settled = true;
+    const cleanup = (): void => {
+      if (destroyed) return;
+      destroyed = true;
       observer?.disconnect();
       observer = null;
       if (fallbackTimer !== null) clearTimeout(fallbackTimer);
+      if (drButton && clickHandler) {
+        drButton.removeEventListener("click", clickHandler, true);
+      }
+      if (drButton?.getAttribute(MARK) === "hooked") {
+        drButton.removeAttribute(MARK);
+      }
+      drButton = null;
+      clickHandler = null;
+      fallbackPill?.remove();
+      fallbackPill = null;
+      closeMenu();
       opts.signal?.removeEventListener("abort", onAbort);
+    };
+
+    const controller: MenuController = {
+      setSelection(mode) {
+        currentSelection = mode;
+      },
+      setTopPosition(top) {
+        currentTop = top;
+      },
+      dispatchDrClick() {
+        if (!drButton?.isConnected) return false;
+        bypassNext = true;
+        try {
+          drButton.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true })
+          );
+        } finally {
+          bypassNext = false;
+        }
+        return true;
+      },
+      destroy: cleanup,
+    };
+
+    const resolveController = (next: MenuController = controller): void => {
+      if (settled) return;
+      settled = true;
       resolve(next);
     };
 
-    const onAbort = (): void => finish(NOOP_MENU);
+    onAbort = (): void => {
+      cleanup();
+      resolveController(NOOP_MENU);
+    };
     if (opts.signal?.aborted) {
-      finish(NOOP_MENU);
+      onAbort();
       return;
     }
     opts.signal?.addEventListener("abort", onAbort, { once: true });
 
+    const detachButton = (): void => {
+      if (drButton && clickHandler) {
+        drButton.removeEventListener("click", clickHandler, true);
+      }
+      if (drButton?.getAttribute(MARK) === "hooked") {
+        drButton.removeAttribute(MARK);
+      }
+      drButton = null;
+      clickHandler = null;
+      closeMenu();
+    };
+
     const tryAttach = (): boolean => {
+      if (destroyed) return false;
+      if (drButton?.isConnected && isSubtitleButton(drButton)) return true;
+      detachButton();
       const btn = findSubtitleButton();
       if (!btn) return false;
-      if (btn.hasAttribute(MARK)) return false;
+      if (btn.hasAttribute(MARK) && btn.getAttribute(MARK) !== "hooked") {
+        return false;
+      }
       btn.setAttribute(MARK, "hooked");
       drButton = btn;
-      const onClick = (e: MouseEvent): void => {
+      clickHandler = (e: MouseEvent): void => {
         if (bypassNext) return; // synthetic click — let DR handle it
         e.preventDefault();
         e.stopPropagation();
@@ -98,54 +156,35 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
           },
         });
       };
-      btn.addEventListener("click", onClick, true);
+      btn.addEventListener("click", clickHandler, true);
+      fallbackPill?.remove();
+      fallbackPill = null;
       console.log("[drtv-en/content] hooked DR subtitle button");
-      controller = {
-        setSelection(mode) {
-          currentSelection = mode;
-        },
-        setTopPosition(top) {
-          currentTop = top;
-        },
-        dispatchDrClick() {
-          if (!drButton) return false;
-          bypassNext = true;
-          try {
-            drButton.dispatchEvent(
-              new MouseEvent("click", { bubbles: true, cancelable: true })
-            );
-          } finally {
-            bypassNext = false;
-          }
-          return true;
-        },
-        destroy() {
-          btn.removeEventListener("click", onClick, true);
-          btn.removeAttribute(MARK);
-          closeMenu();
-        },
-      };
-      finish(controller);
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      resolveController();
       return true;
     };
 
+    observer = new MutationObserver(() => {
+      tryAttach();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-label", "class"],
+    });
     if (tryAttach()) return;
 
-    observer = new MutationObserver(() => {
-      if (tryAttach()) observer?.disconnect();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-
     fallbackTimer = setTimeout(() => {
-      if (settled) return;
-      observer?.disconnect();
-      observer = null;
+      fallbackTimer = null;
+      if (destroyed || drButton) return;
       const candidate = findSubtitleButton();
-      if (!candidate) {
-        finish(NOOP_MENU);
-        return;
-      }
-      const pill = insertPill(candidate, {
+      if (!candidate) return;
+      fallbackPill = insertPill(candidate, {
         onPick: (mode) => {
           currentSelection = mode;
           opts.onPick(mode);
@@ -157,22 +196,7 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
         getCurrentSelection: () => currentSelection,
         getCurrentTopPosition: () => currentTop,
       });
-      controller = {
-        setSelection(mode) {
-          currentSelection = mode;
-        },
-        setTopPosition(top) {
-          currentTop = top;
-        },
-        dispatchDrClick() {
-          return false;
-        },
-        destroy() {
-          pill.remove();
-          closeMenu();
-        },
-      };
-      finish(controller);
+      resolveController();
     }, 20_000);
   });
 }
@@ -189,15 +213,19 @@ const NOOP_MENU: MenuController = {
 function findSubtitleButton(): HTMLElement | null {
   const all = document.querySelectorAll<HTMLElement>("button, [role='button']");
   for (const el of all) {
-    if (el.hasAttribute(MARK)) continue;
-    const aria = (el.getAttribute("aria-label") || "").toLowerCase();
-    const rawCls: unknown = el.className;
-    const cls = (
-      typeof rawCls === "string" ? rawCls : String(rawCls ?? "")
-    ).toLowerCase();
-    if (BUTTON_RE.test(`${aria} ${cls}`)) return el;
+    if (el.hasAttribute(MARK) && el.getAttribute(MARK) !== "hooked") continue;
+    if (isSubtitleButton(el)) return el;
   }
   return null;
+}
+
+function isSubtitleButton(el: HTMLElement): boolean {
+  const aria = (el.getAttribute("aria-label") || "").toLowerCase();
+  const rawCls: unknown = el.className;
+  const cls = (
+    typeof rawCls === "string" ? rawCls : String(rawCls ?? "")
+  ).toLowerCase();
+  return BUTTON_RE.test(`${aria} ${cls}`);
 }
 
 let openEl: HTMLElement | null = null;
@@ -258,6 +286,7 @@ function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
   openEl = menu;
 
   setTimeout(() => {
+    if (openEl !== menu) return;
     const away = (e: MouseEvent) => {
       if (!menu.contains(e.target as Node)) {
         closeMenu();
