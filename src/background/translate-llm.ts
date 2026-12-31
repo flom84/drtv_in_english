@@ -14,6 +14,7 @@
 import type { Cue } from "../shared/types.js";
 import type { ProviderConfig } from "../shared/storage.js";
 import { loadMaxParallel, saveMaxParallel } from "../shared/storage.js";
+import { encodeVttText, restoreVttText } from "./vtt-text.js";
 
 export interface TranslateLLMOptions {
   onBatch: (cues: Cue[]) => void;
@@ -34,7 +35,8 @@ const SYSTEM_PROMPT =
   "1) Translate the corrected text into the requested target language. " +
   "2) Preserve the original meaning, speaker intent, and subtitle length. " +
   "3) Do not translate proper nouns (keep them as-is). " +
-  "4) Return ONLY the requested JSON object, with no extra prose.";
+  "4) Preserve each __DRTV_VTT_...__ marker exactly once and in place. " +
+  "5) Return ONLY the requested JSON object, with no extra prose.";
 
 // Upper bound on a single provider call. Without this a silent
 // connection death leaves the user staring at the buffering overlay
@@ -141,9 +143,10 @@ async function runBatchPlan(
       const retry = await attemptBatches(context, 1, result.failedBatchIndices);
       emitted += retry.emitted;
       for (const batchIndex of retry.failedBatchIndices) {
-        const fallbackCues = context.batches[batchIndex]!.targetIndices.map(
-          (index) => context.cues[index]!
-        );
+        const fallbackCues = context.batches[batchIndex]!.targetIndices.map((index) => {
+          const cue = context.cues[index]!;
+          return { ...cue, text: cue.vttText ?? cue.text };
+        });
         emitted += fallbackCues.length;
         context.opts.onBatch(fallbackCues);
       }
@@ -235,9 +238,20 @@ async function attemptBatches(
         if (context.opts.signal?.aborted || translations === null) continue;
         const translatedCues = targetIndices.map((index) => {
           const cue = context.cues[index]!;
+          const sourceText = cue.vttText ?? cue.text;
+          const translatedText = translations.get(index)?.trim();
+          if (!translatedText) return { ...cue, text: sourceText };
+          const encodedText = encodeVttText(sourceText, index);
+          const text = restoreVttText(translatedText, encodedText);
+          if (text === null) {
+            console.warn(
+              "[drtv-en/bg] translation changed WebVTT markers; using original cue",
+              index
+            );
+          }
           return {
             ...cue,
-            text: translations.get(index)?.trim() || cue.text,
+            text: text ?? sourceText,
           };
         });
         emitted += translatedCues.length;
@@ -283,7 +297,8 @@ export function buildLibreTranslateBatches(
   const encoder = new TextEncoder();
 
   for (let i = 0; i < cues.length; i++) {
-    const cueBytes = encoder.encode(cues[i]!.text).length;
+    const cueText = encodeVttText(cues[i]!.vttText ?? cues[i]!.text, i).text;
+    const cueBytes = encoder.encode(cueText).length;
     if (
       targetIndices.length > 0 &&
       (targetIndices.length >= maxCueCount || requestBytes + cueBytes > maxRequestBytes)
@@ -318,7 +333,7 @@ export function buildBatches(
     let numbered = "";
     for (let j = windowStart; j < windowEnd; j++) {
       const c = cues[j]!;
-      const text = c.text || "[no text]";
+      const text = encodeVttText(c.vttText ?? c.text, j).text || "[no text]";
       numbered += `${j}: [${c.start.toFixed(3)} -> ${c.end.toFixed(3)}] ${text}\n`;
     }
 
@@ -327,7 +342,8 @@ export function buildBatches(
     const targetIds = targetIndices.join(", ");
 
     const userPrompt =
-      `Translate the Danish subtitles to English. Output ONLY English text.\n\n` +
+      `Translate the Danish subtitles to English. Output ONLY English text. ` +
+      `Keep every __DRTV_VTT_...__ marker exactly as written.\n\n` +
       `Chunks (translate ONLY the chunks with ids ${targetIds}):\n\n` +
       `${numbered}` +
       `---\n` +
@@ -403,7 +419,10 @@ export async function callLibreTranslate(
   const { signal: boundedSignal, cancel } = withTimeout(signal, PROVIDER_TIMEOUT_MS);
 
   try {
-    const texts = targetIndices.map((idx) => cues[idx]!.text);
+    const texts = targetIndices.map((idx) => {
+      const cue = cues[idx]!;
+      return encodeVttText(cue.vttText ?? cue.text, idx).text;
+    });
     const response = await fetch(cfg.endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

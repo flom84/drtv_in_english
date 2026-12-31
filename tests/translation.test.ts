@@ -10,6 +10,7 @@ import {
 } from "../src/background/translate-llm.ts";
 import { isCueArray } from "../src/background/cache.ts";
 import type { Cue } from "../src/shared/types.ts";
+import { encodeVttText } from "../src/background/vtt-text.ts";
 
 const globals = globalThis as unknown as Record<string, unknown>;
 const originalChrome = globals.chrome;
@@ -120,8 +121,22 @@ test("buildBatches limits targets and includes context window", () => {
   assert.match(batches[1]?.userPrompt ?? "", /ids 2/);
 });
 
+test("buildBatches sends markup placeholders instead of raw cue tags", () => {
+  const source = "<i>Hello</i>\nWorld";
+  const encoded = encodeVttText(source, 0);
+  const batch = buildBatches(
+    [{ start: 0, end: 1, text: "Hello World", vttText: source }],
+    1,
+    0
+  )[0]!;
+
+  assert.ok(batch.userPrompt.includes(encoded.text));
+  assert.ok(!batch.userPrompt.includes("<i>"));
+});
+
 test("translateWithLLM streams successful LibreTranslate cues", async () => {
   const values = new Map<string, unknown>();
+  const encodedCue = encodeVttText("<i>One</i>\nTwo", 0);
   globals.chrome = {
     storage: {
       local: {
@@ -137,10 +152,19 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
       },
     },
   };
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ translatedText: ["One EN", "Two EN"] }), {
-      status: 200,
-    })) as typeof fetch;
+  globalThis.fetch = (async (_input, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { q: unknown };
+    assert.deepEqual(body.q, [encodedCue.text, "Two"]);
+    return new Response(
+      JSON.stringify({
+        translatedText: [
+          encodedCue.text.replace("One", "One EN").replace("Two", "Two EN"),
+          "Two EN",
+        ],
+      }),
+      { status: 200 }
+    );
+  }) as typeof fetch;
 
   const emitted: Cue[][] = [];
   const result = await translateWithLLM(
@@ -151,7 +175,7 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
         text: "One",
         id: "cue-1",
         settings: { position: { value: 35, align: "center" } },
-        vttText: "<i>One</i>",
+        vttText: "<i>One</i>\nTwo",
       },
       { start: 1, end: 2, text: "Two" },
     ],
@@ -172,10 +196,10 @@ test("translateWithLLM streams successful LibreTranslate cues", async () => {
     {
       start: 0,
       end: 1,
-      text: "One EN",
+      text: "<i>One EN</i>\nTwo EN",
       id: "cue-1",
       settings: { position: { value: 35, align: "center" } },
-      vttText: "<i>One</i>",
+      vttText: "<i>One</i>\nTwo",
     },
     { start: 1, end: 2, text: "Two EN" },
   ]);
@@ -201,7 +225,7 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
   const emitted: Cue[][] = [];
   const result = await translateWithLLM(
     [
-      { start: 0, end: 1, text: "One" },
+      { start: 0, end: 1, text: "One", vttText: "<b>One</b>" },
       { start: 1, end: 2, text: "Two" },
     ],
     {
@@ -220,7 +244,7 @@ test("translateWithLLM marks missing or failed batches incomplete", async () => 
   assert.equal(result.total, 2);
   assert.deepEqual(
     emitted.flat().map((cue) => cue.text),
-    ["One", "Two"]
+    ["<b>One</b>", "Two"]
   );
 });
 
