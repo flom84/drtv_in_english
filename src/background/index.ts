@@ -173,8 +173,8 @@ async function runJob(
     const cfg = await loadProviderConfig();
     console.log("[drtv-en/bg] provider config loaded", {
       provider: cfg.provider,
-      endpoint: cfg.endpoint,
-      model: cfg.model,
+      hasEndpoint: !!cfg.endpoint,
+      hasModel: !!cfg.model,
       hasApiKey: !!cfg.apiKey,
       batchSize: cfg.batchSize,
       contextWindow: cfg.contextWindow,
@@ -185,7 +185,12 @@ async function runJob(
       !cfg.endpoint ||
       (cfg.provider !== "libretranslate" && !cfg.model)
     ) {
-      console.warn("[drtv-en/bg] missing provider config", cfg);
+      console.warn("[drtv-en/bg] missing provider config", {
+        provider: cfg.provider,
+        hasEndpoint: !!cfg.endpoint,
+        hasModel: !!cfg.model,
+        hasApiKey: !!cfg.apiKey,
+      });
       send({
         type: "error",
         message:
