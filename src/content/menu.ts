@@ -193,7 +193,6 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
       fallbackTimer = null;
       if (destroyed || drButton) return;
       const candidate = findSubtitleButton();
-      if (!candidate) return;
       fallbackPill = insertPill(candidate, {
         onPick: (mode) => {
           currentSelection = mode;
@@ -322,13 +321,16 @@ function openMenu(anchor: HTMLElement, options: OpenMenuOptions): void {
 }
 
 /**
- * Insert the fallback EN pill beside a subtitle control.
+ * Insert the fallback EN pill beside a control or fixed to the viewport.
  *
- * @param reference - Element to place the pill after.
+ * @param reference - Element to place the pill after, or null if unavailable.
  * @param options - Pill state and callbacks.
  * @returns Newly inserted pill element.
  */
-function insertPill(reference: HTMLElement, options: FallbackPillOptions): HTMLElement {
+function insertPill(
+  reference: HTMLElement | null,
+  options: FallbackPillOptions
+): HTMLElement {
   const pill = document.createElement("button");
   pill.setAttribute(MARK, "pill");
   pill.textContent = "EN";
@@ -343,6 +345,14 @@ function insertPill(reference: HTMLElement, options: FallbackPillOptions): HTMLE
     font: "600 12px system-ui, sans-serif",
     cursor: "pointer",
   });
+  if (!reference) {
+    Object.assign(pill.style, {
+      position: "fixed",
+      right: "24px",
+      bottom: "24px",
+      zIndex: "2147483647",
+    });
+  }
   pill.addEventListener("click", (e) => {
     e.stopPropagation();
     openMenu(pill, {
@@ -352,7 +362,8 @@ function insertPill(reference: HTMLElement, options: FallbackPillOptions): HTMLE
       onTogglePosition: options.onTogglePosition,
     });
   });
-  reference.insertAdjacentElement("afterend", pill);
+  if (reference) reference.insertAdjacentElement("afterend", pill);
+  else document.body.appendChild(pill);
   return pill;
 }
 
