@@ -40,6 +40,7 @@ test("menu remains available when the DR subtitle control is missing", async () 
     );
     assert.ok(pill);
     pill.click();
+    await new Promise((resolve) => setImmediate(resolve));
 
     const labels = [
       ...dom.window.document.querySelectorAll(".drtv-en-menu button"),

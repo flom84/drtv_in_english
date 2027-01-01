@@ -126,6 +126,7 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
     opts.signal?.addEventListener("abort", onAbort, { once: true });
 
     const detachButton = (): void => {
+      const hadDrButton = drButton !== null;
       if (drButton && clickHandler) {
         drButton.removeEventListener("click", clickHandler, true);
       }
@@ -134,7 +135,7 @@ export function attachMenu(opts: MenuOptions): Promise<MenuController> {
       }
       drButton = null;
       clickHandler = null;
-      closeMenu();
+      if (hadDrButton) closeMenu();
     };
 
     const tryAttach = (): boolean => {
