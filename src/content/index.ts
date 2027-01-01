@@ -400,6 +400,8 @@ function onPortEvent(event: PortEvent): void {
     case "error":
       stopStallWatchdog(s);
       s.pendingTranslation = false;
+      s.track.clear();
+      s.guard.reset();
       s.guard.disable();
       showStatus(event.message, { hideAfterMs: 8000 });
       break;
