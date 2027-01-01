@@ -43,7 +43,9 @@ const SYSTEM_PROMPT =
   "2) Preserve the original meaning, speaker intent, and subtitle length. " +
   "3) Do not translate proper nouns (keep them as-is). " +
   "4) Preserve each __DRTV_VTT_...__ marker exactly once and in place. " +
-  "5) Return ONLY the requested JSON object, with no extra prose.";
+  "5) Use periods, commas, and semicolons only as standalone punctuation. " +
+  "Do not create combinations of them; use ... only for ellipsis. " +
+  "6) Return ONLY the requested JSON object, with no extra prose.";
 
 // Upper bound on a single provider call. Without this a silent
 // connection death leaves the user staring at the buffering overlay
@@ -379,6 +381,8 @@ export function buildBatches(
     const userPrompt =
       `Translate the Danish subtitles to English. Output ONLY English text. ` +
       `Keep every __DRTV_VTT_...__ marker exactly as written.\n\n` +
+      `Use periods, commas, and semicolons only as standalone punctuation. ` +
+      `Do not create combinations of them; use ... only for ellipsis.\n\n` +
       `Chunks (translate ONLY the chunks with ids ${targetIds}):\n\n` +
       `${numbered}` +
       `---\n` +

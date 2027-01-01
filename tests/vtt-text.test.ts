@@ -77,3 +77,15 @@ test("semicolon stays before the following text", () => {
     "Først; andet. Slut."
   );
 });
+
+test("punctuation runs allow ellipsis but reject combinations", () => {
+  assert.equal(
+    restoreVttText("Wait,.; next", encodeVttText("Wait next", 0)),
+    "Wait next"
+  );
+  const ellipsis = encodeVttText("Hold on...", 0);
+  assert.equal(
+    restoreVttText(ellipsis.text, ellipsis),
+    "Hold on..."
+  );
+});

@@ -28,7 +28,7 @@ export function encodeVttText(
   while (text.includes(prefix)) prefix += "_";
 
   const replacements: EncodedVttText["replacements"] = [];
-  const encoded = text.replace(/<[^>\n]+>|\n|[.,;]/g, (source) => {
+  const encoded = text.replace(/\.\.\.|<[^>\n]+>|\n|[.,;]/g, (source) => {
     const marker = `${prefix}_${replacements.length}__`;
     const placeholder = format === "html" ? `<span class="${marker}"></span>` : marker;
     replacements.push({ marker, placeholder, source });
@@ -69,5 +69,15 @@ export function restoreVttText(
     restored =
       restored.slice(0, first) + source + restored.slice(first + placeholder.length);
   }
-  return restored;
+  return normalizePunctuation(restored);
+}
+
+/**
+ * Remove malformed punctuation runs while preserving ellipsis.
+ *
+ * @param text - Restored cue text.
+ * @returns Text containing standalone punctuation or ellipsis only.
+ */
+function normalizePunctuation(text: string): string {
+  return text.replace(/[.,;]{2,}/g, (run) => (run === "..." ? "..." : ""));
 }
