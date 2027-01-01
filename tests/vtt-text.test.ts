@@ -61,3 +61,19 @@ test("punctuation is restored from the Danish cue", () => {
     "Hej, verden. Next."
   );
 });
+
+test("semicolon stays before the following text", () => {
+  const source = "First; second. End.";
+  const encoded = encodeVttText(source, 0);
+  const translated = encoded.text
+    .replace("First", "Først")
+    .replace("second", "andet")
+    .replace("End", "Slut")
+    .replaceAll(".", ";")
+    .replaceAll(";", ".");
+
+  assert.equal(
+    restoreVttText(translated, encoded),
+    "Først; andet. Slut."
+  );
+});
