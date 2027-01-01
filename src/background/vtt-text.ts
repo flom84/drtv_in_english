@@ -28,7 +28,7 @@ export function encodeVttText(
   while (text.includes(prefix)) prefix += "_";
 
   const replacements: EncodedVttText["replacements"] = [];
-  const encoded = text.replace(/<[^>\n]+>|\n/g, (source) => {
+  const encoded = text.replace(/<[^>\n]+>|\n|[.,]/g, (source) => {
     const marker = `${prefix}_${replacements.length}__`;
     const placeholder = format === "html" ? `<span class="${marker}"></span>` : marker;
     replacements.push({ marker, placeholder, source });

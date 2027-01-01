@@ -46,3 +46,18 @@ test("plain cue text does not require placeholder restoration", () => {
 
   assert.equal(restoreVttText("Hej", encoded), "Hej");
 });
+
+test("punctuation is restored from the Danish cue", () => {
+  const source = "Hello, world. Next.";
+  const encoded = encodeVttText(source, 0);
+  const translated = encoded.text
+    .replace("Hello", "Hej")
+    .replace("world", "verden")
+    .replaceAll(",", ".")
+    .replaceAll(".", ",");
+
+  assert.equal(
+    restoreVttText(translated, encoded),
+    "Hej, verden. Next."
+  );
+});
