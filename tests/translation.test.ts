@@ -134,6 +134,64 @@ test("buildBatches sends markup placeholders instead of raw cue tags", () => {
   assert.ok(!batch.userPrompt.includes("<i>"));
 });
 
+test("translateWithLLM prioritizes containing, future, then past batches", async () => {
+  globals.chrome = {
+    storage: {
+      local: {
+        get: async () => ({}),
+        set: async () => {},
+      },
+    },
+  };
+  globalThis.fetch = (async (_input, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      messages?: Array<{ content?: string }>;
+    };
+    const prompt = body.messages?.[1]?.content ?? "";
+    const match = /ids (\d+)/.exec(prompt);
+    assert.ok(match);
+    const id = Number(match[1]);
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: { content: JSON.stringify({ translations: { [id]: `EN${id}` } }) },
+          },
+        ],
+      }),
+      { status: 200 }
+    );
+  }) as typeof fetch;
+
+  const emitted: Cue[][] = [];
+  const result = await translateWithLLM(
+    Array.from({ length: 10 }, (_, index) => ({
+      start: index * 10,
+      end: index * 10 + 1,
+      text: `Cue ${index}`,
+    })),
+    {
+      provider: "openai-compatible",
+      endpoint: "https://example.test/chat",
+      apiKey: "key",
+      model: "test-model",
+      batchSize: 1,
+      contextWindow: 0,
+      maxParallel: 1,
+    },
+    {
+      getPlayhead: () => 40.5,
+      onBatch: (batch) => emitted.push(batch),
+    }
+  );
+
+  assert.equal(result.complete, true);
+  assert.deepEqual(
+    emitted.flat().map((cue) => cue.text),
+    ["EN4", "EN5", "EN6", "EN7", "EN8", "EN9", "EN3", "EN2", "EN1", "EN0"]
+  );
+});
+
 test("translateWithLLM streams successful LibreTranslate cues", async () => {
   const values = new Map<string, unknown>();
   const encodedCue = encodeVttText("<i>One</i>\nTwo", 0, "html");

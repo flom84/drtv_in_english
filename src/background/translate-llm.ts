@@ -149,6 +149,151 @@ interface BatchAttempt {
   emitted: number;
 }
 
+/** Active batches ordered by source cue start time. */
+class BatchQueue {
+  private ranges: Array<{ batchIndex: number; start: number; end: number }>;
+  private capacity = 1;
+  private counts: Int32Array;
+  private maxEnds: Float64Array;
+
+  constructor(context: TranslationContext, batchIndices: number[]) {
+    this.ranges = batchIndices
+      .map((batchIndex) => {
+        const indices = context.batches[batchIndex]!.targetIndices;
+        return {
+          batchIndex,
+          start: context.cues[indices[0]!]!.start,
+          end: context.cues[indices[indices.length - 1]!]!.end,
+        };
+      })
+      .sort((a, b) => a.start - b.start || a.batchIndex - b.batchIndex);
+    while (this.capacity < this.ranges.length) this.capacity *= 2;
+    this.counts = new Int32Array(this.capacity * 2);
+    this.maxEnds = new Float64Array(this.capacity * 2).fill(-Infinity);
+
+    for (let i = 0; i < this.ranges.length; i++) {
+      this.counts[this.capacity + i] = 1;
+      this.maxEnds[this.capacity + i] = this.ranges[i]!.end;
+    }
+    for (let i = this.capacity - 1; i > 0; i--) this.update(i);
+  }
+
+  get remainingCount(): number {
+    return this.counts[1] ?? 0;
+  }
+
+  /** Select and remove the remaining batch closest to the playhead. */
+  take(playhead: number): number | undefined {
+    const firstFuture = this.lowerBound(playhead);
+    const firstAfterPlayhead = this.upperBound(playhead);
+    let position = this.findContaining(
+      1,
+      0,
+      this.capacity,
+      firstAfterPlayhead,
+      playhead
+    );
+
+    if (position < 0) {
+      const future = this.findFirst(1, 0, this.capacity, firstFuture);
+      const past = this.findLast(1, 0, this.capacity, firstFuture);
+      position = this.nearer(playhead, past, future);
+    }
+    if (position < 0) return undefined;
+
+    const batchIndex = this.ranges[position]!.batchIndex;
+    this.remove(position);
+    return batchIndex;
+  }
+
+  private lowerBound(time: number): number {
+    let low = 0;
+    let high = this.ranges.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.ranges[middle]!.start < time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  private upperBound(time: number): number {
+    let low = 0;
+    let high = this.ranges.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.ranges[middle]!.start <= time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  private findContaining(
+    node: number,
+    left: number,
+    right: number,
+    limit: number,
+    time: number
+  ): number {
+    if (left >= limit || this.counts[node] === 0 || this.maxEnds[node]! < time) {
+      return -1;
+    }
+    if (right - left === 1) return left;
+    const middle = (left + right) >>> 1;
+    const first = this.findContaining(node * 2, left, middle, limit, time);
+    return first >= 0
+      ? first
+      : this.findContaining(node * 2 + 1, middle, right, limit, time);
+  }
+
+  private findFirst(node: number, left: number, right: number, from: number): number {
+    if (left >= this.ranges.length || right <= from || this.counts[node] === 0) {
+      return -1;
+    }
+    if (right - left === 1) return left;
+    const middle = (left + right) >>> 1;
+    const first = this.findFirst(node * 2, left, middle, from);
+    return first >= 0 ? first : this.findFirst(node * 2 + 1, middle, right, from);
+  }
+
+  private findLast(node: number, left: number, right: number, before: number): number {
+    if (left >= before || left >= this.ranges.length || this.counts[node] === 0) {
+      return -1;
+    }
+    if (right - left === 1) return left;
+    const middle = (left + right) >>> 1;
+    const last = this.findLast(node * 2 + 1, middle, right, before);
+    return last >= 0 ? last : this.findLast(node * 2, left, middle, before);
+  }
+
+  private nearer(playhead: number, past: number, future: number): number {
+    if (past < 0) return future;
+    if (future < 0) return past;
+    const pastRange = this.ranges[past]!;
+    const futureRange = this.ranges[future]!;
+    const pastDistance = (playhead - pastRange.start) * 10 + 1000;
+    const futureDistance = futureRange.start - playhead;
+    if (pastDistance !== futureDistance) {
+      return pastDistance < futureDistance ? past : future;
+    }
+    return pastRange.batchIndex < futureRange.batchIndex ? past : future;
+  }
+
+  private remove(position: number): void {
+    let node = this.capacity + position;
+    this.counts[node] = 0;
+    this.maxEnds[node] = -Infinity;
+    while ((node >>= 1) > 0) this.update(node);
+  }
+
+  private update(node: number): void {
+    const left = node * 2;
+    const right = left + 1;
+    this.counts[node] = this.counts[left]! + this.counts[right]!;
+    this.maxEnds[node] = Math.max(this.maxEnds[left]!, this.maxEnds[right]!);
+  }
+}
+
 /**
  * Execute a batch plan with adaptive concurrency.
  *
@@ -207,46 +352,26 @@ async function attemptBatches(
   concurrency: number,
   batchIndices: number[]
 ): Promise<BatchAttempt> {
-  const remaining = new Set(batchIndices);
+  const remaining = new BatchQueue(context, batchIndices);
   const failedBatchIndices = new Set<number>();
   let roundFailures = 0;
   let roundTotal = 0;
   let emitted = 0;
 
   const pickNext = (): number | undefined => {
-    if (remaining.size === 0) return undefined;
-    const playhead = context.opts.getPlayhead?.() ?? 0;
-    let bestIndex: number | undefined;
-    let bestDistance = Infinity;
-    for (const batchIndex of remaining) {
-      const indices = context.batches[batchIndex]!.targetIndices;
-      const firstCue = context.cues[indices[0]!]!;
-      const lastCue = context.cues[indices[indices.length - 1]!]!;
-      const distance =
-        firstCue.start <= playhead && playhead <= lastCue.end
-          ? 0
-          : firstCue.start >= playhead
-            ? firstCue.start - playhead
-            : (playhead - firstCue.start) * 10 + 1000;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestIndex = batchIndex;
-      }
-    }
-    if (bestIndex !== undefined) remaining.delete(bestIndex);
-    return bestIndex;
+    return remaining.take(context.opts.getPlayhead?.() ?? 0);
   };
 
   console.log(
     "[drtv-en/bg] attempt concurrency",
     concurrency,
     "remaining batches",
-    remaining.size
+    remaining.remainingCount
   );
   const workers = Array.from(
-    { length: Math.min(concurrency, remaining.size) },
+    { length: Math.min(concurrency, remaining.remainingCount) },
     async () => {
-      while (remaining.size > 0) {
+      while (remaining.remainingCount > 0) {
         if (context.opts.signal?.aborted) return;
         const batchIndex = pickNext();
         if (batchIndex === undefined) return;
