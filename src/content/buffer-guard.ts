@@ -35,7 +35,8 @@ export class BufferGuard {
   private onStatus: (msg: string | null) => void;
   private starts: number[] = [];
   private startIndices = new Map<number, number[]>();
-  private ready: boolean[] = [];
+  private ready = new Uint8Array();
+  private nextPending = new Int32Array();
   private active = false;
   private autoPaused = false;
   private userPaused = false;
@@ -71,7 +72,11 @@ export class BufferGuard {
       if (indices) indices.push(i);
       else this.startIndices.set(key, [i]);
     }
-    this.ready = new Array(starts.length).fill(false);
+    this.ready = new Uint8Array(starts.length);
+    this.nextPending = Int32Array.from(
+      { length: starts.length + 1 },
+      (_, index) => index
+    );
     this.check();
   }
 
@@ -101,7 +106,10 @@ export class BufferGuard {
       for (let offset = -1; offset <= 1; offset++) {
         for (const idx of this.startIndices.get(key + offset) ?? []) {
           if (Math.abs(this.starts[idx]! - t) < 0.001) {
-            this.ready[idx] = true;
+            if (!this.ready[idx]) {
+              this.ready[idx] = 1;
+              this.nextPending[idx] = this.findPending(idx + 1);
+            }
           }
         }
       }
@@ -117,7 +125,8 @@ export class BufferGuard {
   reset(): void {
     this.starts = [];
     this.startIndices.clear();
-    this.ready = [];
+    this.ready = new Uint8Array();
+    this.nextPending = new Int32Array();
     if (this.autoPaused) this.resume();
     this.onStatus(null);
   }
@@ -246,7 +255,18 @@ export class BufferGuard {
    * @returns Cue index, or -1 when all remaining cues are ready.
    */
   private frontierAhead(t: number): number {
-    const threshold = t - 0.25;
+    const index = this.lowerBound(t - 0.25);
+    const pending = this.findPending(index);
+    return pending < this.starts.length ? pending : -1;
+  }
+
+  /**
+   * Find the first cue at or after a start-time threshold.
+   *
+   * @param threshold - Minimum cue start time.
+   * @returns Cue index, or schedule length when none is ahead.
+   */
+  private lowerBound(threshold: number): number {
     let low = 0;
     let high = this.starts.length;
     while (low < high) {
@@ -254,11 +274,27 @@ export class BufferGuard {
       if (this.starts[mid]! < threshold) low = mid + 1;
       else high = mid;
     }
-    for (let i = low; i < this.starts.length; i++) {
-      if (this.starts[i]! < t - 0.25) continue;
-      if (!this.ready[i]) return i;
+    return low;
+  }
+
+  /**
+   * Find the first untranslated cue at or after an index.
+   *
+   * @param index - Minimum cue index.
+   * @returns Pending cue index or the schedule-length sentinel.
+   */
+  private findPending(index: number): number {
+    let root = index;
+    while (this.nextPending[root] !== root) {
+      root = this.nextPending[root]!;
     }
-    return -1;
+    let current = index;
+    while (this.nextPending[current] !== current) {
+      const next = this.nextPending[current]!;
+      this.nextPending[current] = root;
+      current = next;
+    }
+    return root;
   }
 
   /**
@@ -268,14 +304,7 @@ export class BufferGuard {
    * @returns Cue index, or -1 when the playhead is past the schedule.
    */
   private firstAhead(t: number): number {
-    const threshold = t - 0.25;
-    let low = 0;
-    let high = this.starts.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (this.starts[mid]! < threshold) low = mid + 1;
-      else high = mid;
-    }
+    const low = this.lowerBound(t - 0.25);
     return low < this.starts.length ? low : -1;
   }
 

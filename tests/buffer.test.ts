@@ -75,3 +75,25 @@ test("BufferGuard preserves an existing manual pause", async () => {
   assert.equal(video.paused, true);
   guard.destroy();
 });
+
+test("BufferGuard finds pending cues after forward and backward seeks", async () => {
+  const { BufferGuard } = await import("../src/content/buffer-guard.ts");
+  const video = dom.window.document.createElement("video");
+  dom.window.document.body.append(video);
+  let status: string | null = null;
+  const guard = new BufferGuard(video as unknown as HTMLVideoElement, (msg) => {
+    status = msg;
+  });
+
+  guard.beginGate();
+  guard.setSchedule([1, 3, 5]);
+  guard.markReady([3, 5]);
+  Object.defineProperty(video, "currentTime", { value: 4, configurable: true });
+  video.dispatchEvent(new dom.window.Event("seeking"));
+  assert.equal(status, null);
+
+  Object.defineProperty(video, "currentTime", { value: 0, configurable: true });
+  video.dispatchEvent(new dom.window.Event("seeking"));
+  assert.equal(status, "Buffering English subtitles…");
+  guard.destroy();
+});
