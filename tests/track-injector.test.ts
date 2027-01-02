@@ -175,3 +175,28 @@ test("cues with different settings are not deduplicated", async () => {
     [30, 70]
   );
 });
+
+test("identical cue keys are added only once", async () => {
+  const cues: FakeVTTCue[] = [];
+  const textTrack = {
+    cues: null,
+    mode: "hidden",
+    addCue(cue: FakeVTTCue) {
+      cues.push(cue);
+    },
+  };
+  const video = {
+    textTracks: [],
+    setAttribute() {},
+    addTextTrack() {
+      return textTrack;
+    },
+  };
+
+  const { TrackManager } = await import("../src/content/track-injector.ts");
+  const manager = new TrackManager(video as unknown as HTMLVideoElement);
+  const cue = { start: 1, end: 2, text: "Repeated subtitle" };
+  manager.addCues([cue, { ...cue }]);
+
+  assert.equal(cues.length, 1);
+});

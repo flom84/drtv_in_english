@@ -9,15 +9,17 @@ import type { Cue, CueSettings, SubMode } from "../shared/types.js";
 const LABEL = "English (DRTV in English)";
 const MARK = "data-drtv-en-track";
 
+type CueKey = readonly string[];
+
 /**
  * Build a stable identity for a source cue.
  *
  * @param cue - Cue to identify.
- * @returns Serialized cue identity.
+ * @returns Canonical cue identity fields.
  */
-function cueKey(cue: Cue): string {
+function cueKey(cue: Cue): CueKey {
   const settings = cue.settings;
-  return JSON.stringify([
+  return [
     cue.start.toFixed(3),
     cue.end.toFixed(3),
     cue.id ?? "",
@@ -28,17 +30,17 @@ function cueKey(cue: Cue): string {
     settings?.position?.align ?? "auto",
     settings?.size ?? 100,
     settings?.align ?? "center",
-  ]);
+  ].map(String);
 }
 
 /**
  * Build a stable identity for an existing native text cue.
  *
  * @param cue - Native cue to identify.
- * @returns Serialized native cue identity.
+ * @returns Canonical native cue identity fields.
  */
-function nativeCueKey(cue: VTTCue): string {
-  return JSON.stringify([
+function nativeCueKey(cue: VTTCue): CueKey {
+  return [
     cue.startTime.toFixed(3),
     cue.endTime.toFixed(3),
     cue.id,
@@ -49,14 +51,42 @@ function nativeCueKey(cue: VTTCue): string {
     cue.positionAlign,
     cue.size,
     cue.align,
-  ]);
+  ].map(String);
+}
+
+/**
+ * Hash cue key fields for compact bucket lookup.
+ *
+ * @param key - Canonical cue identity fields.
+ * @returns Unsigned 32-bit hash.
+ */
+function hashCueKey(key: CueKey): number {
+  let hash = 2166136261;
+  for (const field of key) {
+    for (let i = 0; i < field.length; i++) {
+      hash = Math.imul(hash ^ field.charCodeAt(i), 16777619);
+    }
+    hash = Math.imul(hash ^ 255, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Compare exact cue identity fields after hash bucket lookup.
+ *
+ * @param left - First cue identity.
+ * @param right - Second cue identity.
+ * @returns True when every identity field matches.
+ */
+function sameCueKey(left: CueKey, right: CueKey): boolean {
+  return left.length === right.length && left.every((field, i) => field === right[i]);
 }
 
 /** Manages the extension-owned English HTML track on a video element. */
 export class TrackManager {
   private video: HTMLVideoElement;
   private track: TextTrack | null = null;
-  private existingCueKeys = new Set<string>();
+  private existingCueKeys = new Map<number, VTTCue[]>();
   // When true, render cues near the top of the frame — used to dodge
   // burnt-in Danish subtitles on the accessibility ("tale-tekstning")
   // variants of some DR shows.
@@ -136,7 +166,7 @@ export class TrackManager {
     for (let i = 0; i < cues.length; i++) {
       const cue = cues[i];
       if (!(cue instanceof VTTCue)) continue;
-      this.existingCueKeys.add(nativeCueKey(cue));
+      this.addCueKey(nativeCueKey(cue), cue);
     }
   }
 
@@ -149,14 +179,14 @@ export class TrackManager {
     const track = this.ensureTrack();
     for (const c of cues) {
       const key = cueKey(c);
-      if (this.existingCueKeys.has(key)) continue;
+      if (this.hasCueKey(key)) continue;
       try {
         const vtt = new VTTCue(c.start, c.end, c.text);
         vtt.id = c.id ?? "";
         this.applyCueSettings(vtt, c.settings);
         this.positionCue(vtt);
         track.addCue(vtt);
-        this.existingCueKeys.add(key);
+        this.addCueKey(key, vtt);
       } catch (err) {
         console.warn("[drtv-en/content] addCue failed", err, c);
       }
@@ -197,6 +227,19 @@ export class TrackManager {
       const cue = cues[i];
       if (cue) this.track.removeCue(cue);
     }
+  }
+
+  private hasCueKey(key: CueKey): boolean {
+    return (this.existingCueKeys.get(hashCueKey(key)) ?? []).some((candidate) =>
+      sameCueKey(nativeCueKey(candidate), key)
+    );
+  }
+
+  private addCueKey(key: CueKey, cue: VTTCue): void {
+    const hash = hashCueKey(key);
+    const bucket = this.existingCueKeys.get(hash);
+    if (bucket) bucket.push(cue);
+    else this.existingCueKeys.set(hash, [cue]);
   }
 
   /**
