@@ -32,7 +32,7 @@ classDiagram
     class TrackManager {
       -video HTMLVideoElement
       -track TextTrack?
-      -existingCueKeys Set
+      -existingCueKeys Map~hash, VTTCue[]~
       +ensureTrack() TextTrack
       +addCues(cues)
       +applyMode(mode)
@@ -45,7 +45,8 @@ classDiagram
       -onStatus function
       -starts number[]
       -startIndices Map~number, number[]~
-      -ready boolean[]
+      -ready Uint8Array
+      -nextPending Int32Array
       -active boolean
       -autoPaused boolean
       -userPaused boolean
@@ -145,6 +146,14 @@ classDiagram
       +parseTranslations(raw, targetIndices) Map
     }
 
+    class BatchQueue {
+      <<internal>>
+      -ranges BatchRange[]
+      -counts Int32Array
+      -maxEnds Float64Array
+      +take(playhead) batchIndex?
+    }
+
     class EncodedVttText {
       <<interface>>
       +text string
@@ -181,6 +190,8 @@ classDiagram
 
     class TranslationCache {
       <<module>>
+      -dbPromise Promise~IDBDatabase~?
+      -createdAt index
       +getCachedCues(key) Promise~Cue[]?~
       +putCachedCues(key, cues) Promise~void~
       +getCacheStats() Promise~Stats~
@@ -314,6 +325,7 @@ classDiagram
 
   BackgroundServiceWorker --> TranslationPipeline : translates cue batches
   TranslationPipeline --> VttText : protects WebVTT markup
+  TranslationPipeline --> BatchQueue : prioritizes pending batches
   VttText --> EncodedVttText
   EncodedVttText *-- VttReplacement
   TranslationPipeline --> ProviderAdapters : calls provider-specific API
