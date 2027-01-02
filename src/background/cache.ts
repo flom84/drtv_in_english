@@ -14,8 +14,11 @@ import type { Cue, CueSettings } from "../shared/types.js";
 const DB_NAME = "drtv-en-translations";
 const STORE = "translations";
 const META_STORE = "translation-metadata";
-const VERSION = 2;
+const VERSION = 3;
 const MAX_CACHE_ENTRIES = 100;
+const CREATED_AT_INDEX = "createdAt";
+
+let dbPromise: Promise<IDBDatabase> | undefined;
 
 /** Serialized translation record stored in IndexedDB. */
 export interface CacheEntry {
@@ -147,7 +150,9 @@ function makeKey(identity: CacheIdentity): string {
 
 /** Open the translation database and migrate cache metadata when needed. */
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -156,6 +161,10 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(META_STORE)) {
         db.createObjectStore(META_STORE, { keyPath: "key" });
+      }
+      const metadataStore = req.transaction?.objectStore(META_STORE);
+      if (metadataStore && !metadataStore.indexNames.contains(CREATED_AT_INDEX)) {
+        metadataStore.createIndex(CREATED_AT_INDEX, "createdAt");
       }
       const tx = req.transaction;
       if (tx) {
@@ -172,9 +181,21 @@ function openDb(): Promise<IDBDatabase> {
         };
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        if (dbPromise === opening) dbPromise = undefined;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
+  dbPromise = opening;
+  void opening.catch(() => {
+    if (dbPromise === opening) dbPromise = undefined;
+  });
+  return opening;
 }
 
 /**
@@ -197,30 +218,26 @@ function transactionAbortError(tx: IDBTransaction): Error {
  */
 export async function getCachedCues(identity: CacheIdentity): Promise<Cue[] | null> {
   const db = await openDb();
-  try {
-    return await new Promise<Cue[] | null>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(makeKey(identity));
-      req.onsuccess = () => {
-        const entry = req.result as CacheEntry | undefined;
-        if (!entry) return resolve(null);
-        try {
-          const parsed: unknown = JSON.parse(entry.cuesJson);
-          if (!isCueArray(parsed)) {
-            resolve(null);
-            return;
-          }
-          resolve(parsed);
-        } catch {
+  return new Promise<Cue[] | null>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).get(makeKey(identity));
+    req.onsuccess = () => {
+      const entry = req.result as CacheEntry | undefined;
+      if (!entry) return resolve(null);
+      try {
+        const parsed: unknown = JSON.parse(entry.cuesJson);
+        if (!isCueArray(parsed)) {
           resolve(null);
+          return;
         }
-      };
-      req.onerror = () => reject(req.error);
-      tx.onabort = () => reject(transactionAbortError(tx));
-    });
-  } finally {
-    db.close();
-  }
+        resolve(parsed);
+      } catch {
+        resolve(null);
+      }
+    };
+    req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(transactionAbortError(tx));
+  });
 }
 
 /**
@@ -238,39 +255,41 @@ export async function putCachedCues(
     throw new TypeError("Cannot cache malformed cue array");
   }
   const db = await openDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE, META_STORE], "readwrite");
-      const entry: CacheEntry = {
-        key: makeKey(identity),
-        ...identity,
-        cuesJson: JSON.stringify(cues),
-        createdAt: Date.now(),
-      };
-      const metadata: CacheMetadata = {
-        key: entry.key,
-        bytes: new TextEncoder().encode(entry.cuesJson).length,
-        createdAt: entry.createdAt,
-      };
-      tx.objectStore(STORE).put(entry);
-      tx.objectStore(META_STORE).put(metadata);
-      const cleanup = tx.objectStore(STORE).getAll();
-      cleanup.onsuccess = () => {
-        const entries = (cleanup.result as CacheEntry[]).sort(
-          (a, b) => b.createdAt - a.createdAt
-        );
-        for (const oldEntry of entries.slice(MAX_CACHE_ENTRIES)) {
-          tx.objectStore(STORE).delete(oldEntry.key);
-          tx.objectStore(META_STORE).delete(oldEntry.key);
-        }
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(transactionAbortError(tx));
-    });
-  } finally {
-    db.close();
-  }
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORE, META_STORE], "readwrite");
+    const entries = tx.objectStore(STORE);
+    const metadataStore = tx.objectStore(META_STORE);
+    const entry: CacheEntry = {
+      key: makeKey(identity),
+      ...identity,
+      cuesJson: JSON.stringify(cues),
+      createdAt: Date.now(),
+    };
+    const metadata: CacheMetadata = {
+      key: entry.key,
+      bytes: new TextEncoder().encode(entry.cuesJson).length,
+      createdAt: entry.createdAt,
+    };
+    entries.put(entry);
+    metadataStore.put(metadata);
+
+    let retained = 0;
+    const cleanup = metadataStore.index(CREATED_AT_INDEX).openCursor(null, "prev");
+    cleanup.onsuccess = () => {
+      const cursor = cleanup.result;
+      if (!cursor) return;
+      retained++;
+      if (retained > MAX_CACHE_ENTRIES) {
+        const oldMetadata = cursor.value as CacheMetadata;
+        entries.delete(oldMetadata.key);
+        cursor.delete();
+      }
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(transactionAbortError(tx));
+  });
 }
 
 /**
@@ -283,56 +302,64 @@ export async function getCacheStats(): Promise<{
   bytes: number;
 }> {
   const db = await openDb();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE, META_STORE], "readwrite");
-      const entriesReq = tx.objectStore(STORE).getAll();
-      const metadataReq = tx.objectStore(META_STORE).getAll();
-      let stats: { entries: number; bytes: number } | null = null;
-      entriesReq.onsuccess = () => {
-        const entries = (entriesReq.result ?? []) as CacheEntry[];
-        const metadataByKey = new Map<string, CacheMetadata>();
-        stats = {
-          entries: entries.length,
-          bytes: entries.reduce(
-            (total, entry) => total + new TextEncoder().encode(entry.cuesJson).length,
-            0
-          ),
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, META_STORE], "readwrite");
+    const entriesStore = tx.objectStore(STORE);
+    const metadataStore = tx.objectStore(META_STORE);
+    const entryKeysReq = entriesStore.getAllKeys();
+    const metadataReq = metadataStore.getAll();
+    let entryCount = 0;
+    let totalBytes = 0;
+    let reconciled = false;
+
+    const reconcile = () => {
+      if (
+        reconciled ||
+        entryKeysReq.readyState !== "done" ||
+        metadataReq.readyState !== "done"
+      ) {
+        return;
+      }
+      reconciled = true;
+      const entryKeys = entryKeysReq.result as string[];
+      const metadataByKey = new Map<string, CacheMetadata>();
+      for (const metadata of metadataReq.result as CacheMetadata[]) {
+        metadataByKey.set(metadata.key, metadata);
+      }
+      const entryKeySet = new Set(entryKeys);
+      entryCount = entryKeys.length;
+
+      for (const key of entryKeys) {
+        const metadata = metadataByKey.get(key);
+        if (metadata) {
+          totalBytes += metadata.bytes;
+          metadataByKey.delete(key);
+          continue;
+        }
+        const entryReq = entriesStore.get(key);
+        entryReq.onsuccess = () => {
+          const entry = entryReq.result as CacheEntry | undefined;
+          if (!entry) return;
+          const repaired: CacheMetadata = {
+            key: entry.key,
+            bytes: new TextEncoder().encode(entry.cuesJson).length,
+            createdAt: entry.createdAt,
+          };
+          totalBytes += repaired.bytes;
+          metadataStore.put(repaired);
         };
-        const reconcile = () => {
-          const metadataEntries = metadataReq.result as CacheMetadata[] | undefined;
-          for (const metadata of metadataEntries ?? []) {
-            metadataByKey.set(metadata.key, metadata);
-          }
-          for (const entry of entries) {
-            let metadata = metadataByKey.get(entry.key);
-            if (!metadata) {
-              metadata = {
-                key: entry.key,
-                bytes: new TextEncoder().encode(entry.cuesJson).length,
-                createdAt: entry.createdAt,
-              };
-              tx.objectStore(META_STORE).put(metadata);
-            }
-          }
-          for (const metadata of metadataByKey.values()) {
-            if (!entries.some((entry) => entry.key === metadata.key)) {
-              tx.objectStore(META_STORE).delete(metadata.key);
-            }
-          }
-        };
-        if (metadataReq.readyState === "done") reconcile();
-        else metadataReq.onsuccess = reconcile;
-      };
-      tx.oncomplete = () => {
-        resolve(stats ?? { entries: 0, bytes: 0 });
-      };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(transactionAbortError(tx));
-    });
-  } finally {
-    db.close();
-  }
+      }
+      for (const metadata of metadataByKey.values()) {
+        if (!entryKeySet.has(metadata.key)) metadataStore.delete(metadata.key);
+      }
+    };
+
+    entryKeysReq.onsuccess = reconcile;
+    metadataReq.onsuccess = reconcile;
+    tx.oncomplete = () => resolve({ entries: entryCount, bytes: totalBytes });
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(transactionAbortError(tx));
+  });
 }
 
 /**
@@ -340,18 +367,14 @@ export async function getCacheStats(): Promise<{
  */
 export async function clearCache(): Promise<void> {
   const db = await openDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE, META_STORE], "readwrite");
-      tx.objectStore(STORE).clear();
-      tx.objectStore(META_STORE).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(transactionAbortError(tx));
-    });
-  } finally {
-    db.close();
-  }
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORE, META_STORE], "readwrite");
+    tx.objectStore(STORE).clear();
+    tx.objectStore(META_STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(transactionAbortError(tx));
+  });
 }
 
 /**

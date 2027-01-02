@@ -107,7 +107,7 @@ test("cache keys remain distinct when fields contain separators", async () => {
 test("cache stats backfill metadata for legacy entries", async () => {
   await clearCache();
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("drtv-en-translations", 2);
+    const request = indexedDB.open("drtv-en-translations");
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -151,4 +151,22 @@ test("cache rejects malformed cue arrays", async () => {
     /malformed cue array/
   );
   assert.deepEqual(await getCacheStats(), { entries: 0, bytes: 0 });
+});
+
+test("cache retains no more than the configured entry limit", async () => {
+  await clearCache();
+  for (let index = 0; index < 101; index++) {
+    await putCachedCues(
+      {
+        episodeId: `episode-${index}`,
+        sourceVttHash: "hash",
+        provider: "provider",
+        model: "model",
+        endpoint: "endpoint",
+      },
+      [{ start: 0, end: 1, text: "Subtitle" }]
+    );
+  }
+
+  assert.equal((await getCacheStats()).entries, 100);
 });
