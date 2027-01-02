@@ -1,14 +1,51 @@
 // Resolve DR's subtitle HLS playlist into a merged cue list.
 //
 // Each segment is its own WebVTT document with overlapping cues at
-// the boundaries; we dedupe by (start, text). Segments are fetched in
-// parallel — they're tiny, and DR's CDN is fast.
+// the boundaries; we deduplicate by timing, settings, and cue text.
+// Segments are fetched in parallel — they're tiny, and DR's CDN is fast.
 //
 // Fetch is done via the content script (not directly) to avoid CORS
 // issues in Firefox MV3 service workers.
 
 import { parseVtt } from "./vtt-parser.js";
 import type { Cue } from "../shared/types.js";
+
+type CueKey = readonly (string | number | boolean | null)[];
+
+function cueKey(cue: Cue): CueKey {
+  const settings = cue.settings;
+  return [
+    cue.start,
+    cue.end,
+    cue.id ?? null,
+    settings?.vertical ?? null,
+    settings?.line?.value ?? null,
+    settings?.line?.snapToLines ?? null,
+    settings?.line?.align ?? null,
+    settings?.position?.value ?? null,
+    settings?.position?.align ?? null,
+    settings?.size ?? null,
+    settings?.align ?? null,
+    settings?.region ?? null,
+    cue.vttText ?? cue.text,
+  ];
+}
+
+function hashCueKey(key: CueKey): number {
+  let hash = 2166136261;
+  for (const value of key) {
+    const field = `${typeof value}:${value ?? ""}`;
+    for (let i = 0; i < field.length; i++) {
+      hash = Math.imul(hash ^ field.charCodeAt(i), 16777619);
+    }
+    hash = Math.imul(hash ^ 255, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function sameCueKey(left: CueKey, right: CueKey): boolean {
+  return left.length === right.length && left.every((value, i) => value === right[i]);
+}
 
 /**
  * Fetch a subtitle resource through the DR-page content script.
@@ -84,35 +121,32 @@ export async function fetchCuesFromPlaylist(
   const segmentUrls = segmentUris.map((u) => new URL(u, base).toString());
 
   const MAX_SEGMENT_FETCHES = 6;
-  const results: string[] = new Array(segmentUrls.length);
+  const merged: Cue[] = [];
+  const seen = new Map<number, Cue[]>();
+  const mergeSegment = (body: string) => {
+    for (const cue of parseVtt(body)) {
+      const key = cueKey(cue);
+      const hash = hashCueKey(key);
+      const bucket = seen.get(hash);
+      if (bucket?.some((existing) => sameCueKey(cueKey(existing), key))) continue;
+      if (bucket) bucket.push(cue);
+      else seen.set(hash, [cue]);
+      merged.push(cue);
+    }
+  };
   let nextSegment = 0;
   const workers = Array.from(
     { length: Math.min(MAX_SEGMENT_FETCHES, segmentUrls.length) },
     async () => {
       while (nextSegment < segmentUrls.length) {
         const index = nextSegment++;
-        results[index] = await pageFetch(tabId, segmentUrls[index]!, signal);
+        const body = await pageFetch(tabId, segmentUrls[index]!, signal);
+        mergeSegment(body);
       }
     }
   );
   await Promise.all(workers);
 
-  const merged: Cue[] = [];
-  const seen = new Set<string>();
-  for (const body of results) {
-    for (const cue of parseVtt(body)) {
-      const key = JSON.stringify([
-        cue.start,
-        cue.end,
-        cue.id ?? null,
-        cue.settings ?? null,
-        cue.vttText ?? cue.text,
-      ]);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      merged.push(cue);
-    }
-  }
   merged.sort((a, b) => a.start - b.start);
   return merged;
 }
